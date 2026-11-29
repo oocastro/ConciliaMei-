@@ -13,6 +13,8 @@ export default function RegisterPage() {
     const navigate = useNavigate();
     const [showPassword, setShowPassword] = useState(false);
     const [notice, setNotice] = useState('');
+    const [acceptPrivacy, setAcceptPrivacy] = useState(false);
+    const [acceptTerms, setAcceptTerms] = useState(false);
 
     async function handleSubmit(e) {
         e.preventDefault();
@@ -20,7 +22,13 @@ export default function RegisterPage() {
         setCarregando(true);
 
         try {
-            const { user, token } = await register(name, email, password);
+            const { user, token } = await register(
+                name,
+                email,
+                password,
+                acceptPrivacy,
+                acceptTerms
+            );
 
             localStorage.setItem("token", token);
             localStorage.setItem("name", user.name);
@@ -91,9 +99,71 @@ export default function RegisterPage() {
                         </button>
                     }
                 />
-                {erro && <p style={{ color: "red" }}>{erro}</p>}
-                <AuthNotice>{notice}</AuthNotice>
-                <button className="auth-button auth-button-primary" type="submit">Registrar <ArrowRight /></button>
+                <div className="space-y-3 rounded-xl border p-4">
+                    <label className="flex cursor-pointer items-start gap-2.5 text-sm leading-relaxed">
+                        <input
+                            type="checkbox"
+                            checked={acceptPrivacy}
+                            onChange={(e) => setAcceptPrivacy(e.target.checked)}
+                            disabled={carregando}
+                            required
+                            className="mt-1 h-4 w-4 shrink-0 accent-foreground"
+                        />
+                        <span>
+                            Li e estou ciente do{" "}
+                            <a
+                                href="/legal/aviso-de-privacidade"
+                                target="_blank"
+                                rel="noreferrer"
+                                className="font-semibold underline"
+                                onClick={(e) => {
+                                    e.preventDefault();
+                                    window.open("/legal/aviso-de-privacidade", "_blank", "noopener,noreferrer");
+                                }}
+                            >
+                                Aviso de Privacidade
+                            </a>.
+                        </span>
+                    </label>
+
+                    <label className="flex cursor-pointer items-start gap-2.5 text-sm leading-relaxed">
+                        <input
+                            type="checkbox"
+                            checked={acceptTerms}
+                            onChange={(e) => setAcceptTerms(e.target.checked)}
+                            disabled={carregando}
+                            required
+                            className="mt-1 h-4 w-4 shrink-0 accent-foreground"
+                        />
+                        <span>
+                            Li e aceito os{" "}
+                            <a
+                                href="/legal/termos-de-uso"
+                                target="_blank"
+                                rel="noreferrer"
+                                className="font-semibold underline"
+                                onClick={(e) => {
+                                    e.preventDefault();
+                                    window.open("/legal/termos-de-uso", "_blank", "noopener,noreferrer");
+                                }}
+                            >
+                                Termos de Uso
+                            </a>.
+                        </span>
+                    </label>
+                </div>
+
+                {erro && <p role="alert" className="text-sm text-destructive">{erro}</p>}
+                {notice && <AuthNotice>{notice}</AuthNotice>}
+
+                <button
+                    className="auth-button auth-button-primary"
+                    type="submit"
+                    disabled={carregando || !acceptPrivacy || !acceptTerms}
+                >
+                    {carregando ? "Criando conta..." : "Registrar"}
+                    {!carregando && <ArrowRight />}
+                </button>
             </form>
             <AuthDivider />
             <GoogleButton onClick={() => setNotice('O cadastro com Google ainda não está configurado.')}>Registrar com Google</GoogleButton>

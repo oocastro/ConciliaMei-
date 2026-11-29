@@ -1,13 +1,13 @@
-import { rateLimit } from "express-rate-limit";
+import { rateLimit } from 'express-rate-limit';
 
-// Limita tentativas nas rotas de recuperação de senha (por IP).
-export const passwordRecoveryLimiter = rateLimit({
-    windowMs: 15 * 60 * 1000,
-    limit: 10,
-    standardHeaders: "draft-7",
-    legacyHeaders: false,
+export const authLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000, // 15 minutes
+    limit: 10, // limite de req por IP
+    standardHeaders: true, // Retorna informações de limite de taxa no cabeçalho `RateLimit-*`
+    legacyHeaders: false, // Desativa os cabeçalhos `X-RateLimit-*`
+
     message: {
         status: "error",
-        message: "Muitas tentativas. Aguarde alguns minutos e tente novamente.",
+        message: "Muitas tentativas de login. Por favor, tente novamente mais tarde."
     },
 });

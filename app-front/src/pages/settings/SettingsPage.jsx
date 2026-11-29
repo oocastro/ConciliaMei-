@@ -1,7 +1,7 @@
 import { changePassword as changePasswordApi, deleteAccount as deleteAccountApi } from "@/api/authApi";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Info, Landmark, LogOut, Pencil, Plus, ShieldCheck, SlidersHorizontal, Tags, Trash2, User } from "lucide-react";
+import { Info, Landmark, LogOut, Pencil, Plus, ShieldCheck, SlidersHorizontal, Trash2, User } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import LGPDTermsButton from "@/components/LGPDTermsButton";
 import { cn } from "@/lib/utils";
+import { getPreferences, savePreferences } from "@/api/settingsApi";
 
 /*
  * Sem dados e sem API: tudo chega por props, e nenhuma ação é simulada.
@@ -29,7 +30,6 @@ import { cn } from "@/lib/utils";
 const SECTIONS = [
     { id: "conta", label: "Conta", icon: User },
     { id: "contas", label: "Contas financeiras", icon: Landmark },
-    { id: "categorias", label: "Categorias", icon: Tags },
     { id: "preferencias", label: "Preferências", icon: SlidersHorizontal },
     { id: "privacidade", label: "Privacidade e segurança", icon: ShieldCheck },
     { id: "sobre", label: "Sobre", icon: Info },
@@ -99,16 +99,56 @@ function SectionCard({ title, description, action, children }) {
 const Empty = ({ children }) => <p className="py-6 text-center text-sm text-muted-foreground">{children}</p>;
 
 export default function SettingsPage({
-    user, accounts = [], categories = [], preferences,
+    user, accounts = [],
     onChangePassword, onAddAccount, onEditAccount, onToggleAccount,
-    onAddCategory, onEditCategory, onDeleteCategory, onSavePreferences, onRequestDeletion,
     privacyUrl, termsUrl, appVersion,
 }) {
     const navigate = useNavigate();
     const [active, setActive] = useState("conta");
     const [feedback, setFeedback] = useState({ ok: "", error: "" });
     const [pwd, setPwd] = useState({ current: "", next: "", confirm: "" });
-    const [prefs, setPrefs] = useState({ defaultPeriod: "month", hideValues: false, ...preferences });
+    const [prefs, setPrefs] = useState({
+        currency: "BRL",
+        dateFormat: "dmy",
+        defaultPeriod: "month",
+        hideValues: false,
+    });
+    const [loadingPreferences, setLoadingPreferences] = useState(true);
+    const [savingPreferences, setSavingPreferences] = useState(false);
+
+    useEffect(() => {
+        let active = true;
+
+        async function loadPreferences() {
+            try {
+                const data = await getPreferences();
+
+                if (active) {
+                    setPrefs((current) => ({
+                        ...current,
+                        ...data.preferences,
+                    }));
+                }
+            } catch (error) {
+                if (active) {
+                    setFeedback({
+                        ok: "",
+                        error: error.message || "Não foi possível carregar as preferências.",
+                    });
+                }
+            } finally {
+                if (active) {
+                    setLoadingPreferences(false);
+                }
+            }
+        }
+
+        loadPreferences();
+
+        return () => {
+            active = false;
+        };
+    }, []);
     const [confirmingDeletion, setConfirmingDeletion] = useState(false);
     const [deletionPassword, setDeletionPassword] = useState("");
     const [deletingAccount, setDeletingAccount] = useState(false);
@@ -208,7 +248,7 @@ export default function SettingsPage({
         <main className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
             <header className="mb-6">
                 <h1 className="text-2xl font-bold tracking-tight">Configurações</h1>
-                <p className="text-sm text-muted-foreground">Conta, contas financeiras, categorias e preferências.</p>
+                <p className="text-sm text-muted-foreground">Conta, contas financeiras e preferências.</p>
             </header>
 
             <div className="grid gap-6 md:grid-cols-[220px_1fr]">
@@ -326,55 +366,14 @@ export default function SettingsPage({
                         </SectionCard>
                     )}
 
-                    {active === "categorias" && (
-                        <SectionCard title="Categorias" description="Organize suas receitas e despesas.">
-                            <div className="grid gap-8">
-                                {[["income", "Receitas"], ["expense", "Despesas"]].map(([type, title]) => {
-                                    const list = categories.filter((c) => c.type === type);
-                                    return (
-                                        <div key={type}>
-                                            <div className="mb-2 flex items-center justify-between">
-                                                <h3 className="text-sm font-semibold">{title}</h3>
-                                                <Button type="button" size="sm" variant="outline" disabled={!onAddCategory}
-                                                    onClick={() => run(() => onAddCategory(type))}>
-                                                    <Plus />Nova categoria
-                                                </Button>
-                                            </div>
-                                            {list.length ? (
-                                                <ul className="divide-y border-y">
-                                                    {list.map((category) => (
-                                                        <li key={category.id} className="flex items-center justify-between gap-3 py-3">
-                                                            <div className="flex min-w-0 items-center gap-2">
-                                                                <span className={cn("h-2 w-2 shrink-0 rounded-full", type === "income" ? "bg-status-paid" : "bg-status-discrepant")} />
-                                                                <span className="truncate text-sm font-medium">{category.name}</span>
-                                                            </div>
-                                                            <div className="flex items-center gap-1">
-                                                                <Button type="button" variant="ghost" size="icon" className="h-8 w-8" title="Editar"
-                                                                    disabled={!onEditCategory} onClick={() => run(() => onEditCategory(category))}>
-                                                                    <Pencil className="h-4 w-4" />
-                                                                </Button>
-                                                                <Button type="button" variant="ghost" size="icon" className="h-8 w-8" title="Excluir"
-                                                                    disabled={!onDeleteCategory} onClick={() => run(() => onDeleteCategory(category), "Categoria excluída")}>
-                                                                    <Trash2 className="h-4 w-4" />
-                                                                </Button>
-                                                            </div>
-                                                        </li>
-                                                    ))}
-                                                </ul>
-                                            ) : (
-                                                <Empty>Nenhuma categoria de {title.toLowerCase()}.</Empty>
-                                            )}
-                                        </div>
-                                    );
-                                })}
-                                <Feedback />
-                            </div>
-                        </SectionCard>
-                    )}
-
                     {active === "preferencias" && (
                         <SectionCard title="Preferências" description="Como o ConciliaMEI exibe suas informações.">
                             <div className="grid max-w-md gap-5">
+                                {loadingPreferences && (
+                                    <p className="text-sm text-muted-foreground">
+                                        Carregando preferências...
+                                    </p>
+                                )}
                                 <div className="grid gap-5 sm:grid-cols-2">
                                     <Field id="moeda" label="Moeda">
                                         <SelectField id="moeda" value="BRL" disabled onChange={() => {}} options={[{ value: "BRL", label: "Real brasileiro (BRL)" }]} />
@@ -397,9 +396,30 @@ export default function SettingsPage({
                                 </div>
                                 <Feedback />
                                 <div className="flex justify-end">
-                                    <Button type="button" disabled={!onSavePreferences}
-                                        onClick={() => run(() => onSavePreferences(prefs), "Preferências salvas")}>
-                                        Salvar alterações
+                                    <Button
+                                        type="button"
+                                        disabled={loadingPreferences || savingPreferences}
+                                        onClick={async () => {
+                                            setSavingPreferences(true);
+
+                                            const success = await run(
+                                                async () => {
+                                                    const data = await savePreferences(prefs);
+
+                                                    if (data.preferences) {
+                                                        setPrefs((current) => ({
+                                                            ...current,
+                                                            ...data.preferences,
+                                                        }));
+                                                    }
+                                                },
+                                                "Preferências salvas com sucesso."
+                                            );
+
+                                            setSavingPreferences(false);
+                                        }}
+                                    >
+                                        {savingPreferences ? "Salvando..." : "Salvar alterações"}
                                     </Button>
                                 </div>
                             </div>
@@ -425,7 +445,7 @@ export default function SettingsPage({
 
                             <p className="text-muted-foreground">
                             As informações financeiras cadastradas ou importadas,
-                            como contas, movimentações e categorias, são utilizadas
+                            como contas e movimentações, são utilizadas
                             para disponibilizar as funcionalidades da plataforma.
                             </p>
                         </div>

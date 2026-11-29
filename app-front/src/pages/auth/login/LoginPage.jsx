@@ -7,8 +7,6 @@ import AuthLayout, {
     AuthNotice,
     GoogleButton
 } from '../../../components/layout/AuthLayout';
-import LGPDPopup from '@/components/LGPDPopup'; // LGPD
-import { hasAcceptedLGPD } from '@/lib/lgpd'; // LGPD
 import { login } from "../../../api/authApi";
 
 export default function LoginPage() {
@@ -19,31 +17,26 @@ export default function LoginPage() {
     const [carregando, setCarregando] = useState(false);
     const [erro, setErro] = useState("");
 
-    // LGPD: muda a key pra remontar o popup quando o login é barrado
-    const [lgpdKey, setLgpdKey] = useState(0);
-
     const navigate = useNavigate();
 
     async function handleSubmit(e) {
         e.preventDefault();
 
-        // LGPD: sem aceite, não loga
-        if (!hasAcceptedLGPD()) {
-            setLgpdKey((k) => k + 1);
-            return;
-        }
-
         setErro("");
         setCarregando(true);
 
         try {
-            const { user, token } = await login(email, password);
+            const result = await login(email, password);
+            const { user, token, legalStatus } = result;
 
             localStorage.setItem("token", token);
             localStorage.setItem("name", user.name);
             localStorage.setItem("user", JSON.stringify(user));
 
-            navigate("/dashboard");
+            navigate(
+                legalStatus?.allAccepted ? "/dashboard" : "/legal/accept",
+                { replace: true }
+            );
 
         } catch (err) {
             setErro(err.message);
@@ -137,7 +130,6 @@ export default function LoginPage() {
             </GoogleButton>
             <Link className="auth-login-link" to="/auth/register">Criar uma conta</Link>
 
-            <LGPDPopup key={lgpdKey} /> {/* LGPD */}
         </AuthLayout>
     );
 }

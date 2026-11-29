@@ -1,10 +1,11 @@
-
 import { Router } from "express";
 
 import {
     register,
     login,
-    me,
+    getCurrentUser,
+    refresh,
+    logout,
     changePassword,
     forgotPassword,
     resetPassword,
@@ -12,18 +13,20 @@ import {
 } from "../controllers/auth.controller.js";
 
 import { authenticateToken } from "../middlewares/auth.middleware.js";
-import { passwordRecoveryLimiter } from "../middlewares/rate-limit.middleware.js";
+import { authLimiter } from "../middlewares/rate-limit.middleware.js";
 
 const router = Router();
 
-router.post("/register", register);
-router.post("/login", login);
+router.post("/register", authLimiter, register);
+router.post("/login", authLimiter, login);
+router.post("/refresh", refresh);
+router.post("/logout", logout);
 
-router.get("/me", authenticateToken, me);
+router.get("/me", authenticateToken, getCurrentUser);
 router.put("/change-password", authenticateToken, changePassword);
 router.delete("/delete-account", authenticateToken, deleteAccount);
 
-router.post("/forgot-password", passwordRecoveryLimiter, forgotPassword);
-router.post("/reset-password", passwordRecoveryLimiter, resetPassword);
+router.post("/forgot-password", authLimiter, forgotPassword);
+router.post("/reset-password", authLimiter, resetPassword);
 
 export default router;

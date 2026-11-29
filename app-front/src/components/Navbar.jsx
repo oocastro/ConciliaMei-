@@ -13,6 +13,7 @@ const links = [
   { label: "Início", href: "/dashboard" },
   { label: "Conciliação", href: "/conciliacao" },
   { label: "Pagamentos", href: "/pagamentos" },
+  { label: "Cobranças", href: "/cobrancas" },
   { label: "Extratos", href: "/extratos" },
 ];
 

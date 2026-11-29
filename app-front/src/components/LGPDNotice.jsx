@@ -60,7 +60,7 @@ const SECTIONS = [
                     <strong>[CPF OU CNPJ, CONFORME APLICÁVEL]</strong>.
                     Para assuntos relacionados à privacidade e proteção de
                     dados, entre em contato pelo e-mail{" "}
-                    <strong>[E-MAIL DE PRIVACIDADE]</strong>.
+                    <strong>conciliamei@gmail.com</strong>.
                 </p>
 
                 <p className="mt-2">
@@ -382,7 +382,7 @@ const SECTIONS = [
                 </p>
 
                 <p className="mt-2">
-                    <strong>E-mail:</strong> [E-MAIL DE PRIVACIDADE]
+                    <strong>E-mail:</strong> conciliamei@gmail.com
                 </p>
 
                 <p className="mt-2">
@@ -414,7 +414,7 @@ export function LGPDNoticeBody() {
 
             <p className="rounded-xl bg-muted p-3 text-xs leading-relaxed text-muted-foreground">
                 <strong>Canal de privacidade:</strong>{" "}
-                [NOME DO RESPONSÁVEL] — [E-MAIL DE PRIVACIDADE].
+                [NOME DO RESPONSÁVEL] — conciliamei@gmail.com.
                 <br />
                 Versão {LGPD_NOTICE_VERSION} • Atualizada em{" "}
                 {LGPD_NOTICE_UPDATED_AT}

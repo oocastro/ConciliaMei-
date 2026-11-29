@@ -1,26 +1,38 @@
 import jwt from "jsonwebtoken";
+import authConfig from "../config/auth.js";
 
 export function authenticateToken(req, res, next) {
     const authorization = req.headers.authorization;
 
-    if (!authorization || !authorization.startsWith("Bearer ")) {
+    if (!authorization?.startsWith("Bearer ")) {
         return res.status(401).json({
             status: "error",
-            message: "Token de autenticação não informado.",
+            message: "Token de autenticação obrigatório.",
         });
     }
 
-    const token = authorization.split(" ")[1];
+    const token = authorization.slice(7).trim();
+
+    if (!token) {
+        return res.status(401).json({
+            status: "error",
+            message: "Token de autenticação obrigatório.",
+        });
+    }
 
     try {
-        if (!process.env.JWT_SECRET) {
-            throw new Error("JWT_SECRET não configurado.");
-        }
+        const payload = jwt.verify(token, authConfig.jwtSecret, {
+            algorithms: ["HS256"],
+            issuer: "conciliamei-api",
+            audience: "conciliamei-client",
+        });
 
-        const decoded = jwt.verify(token, process.env.JWT_SECRET);
-        req.userId = decoded.sub;
+        req.user = {
+            id: payload.sub,
+            email: payload.email,
+        };
 
-        return next();
+        next();
     } catch {
         return res.status(401).json({
             status: "error",
