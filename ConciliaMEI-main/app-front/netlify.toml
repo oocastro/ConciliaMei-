@@ -2,6 +2,6 @@
 
   base = "app-front"
   command = "npm run build"
-  publish = "dist" 
+  publish = "dist"
 
 # Dependencias do netlify

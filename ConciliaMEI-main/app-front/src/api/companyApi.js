@@ -1,4 +1,5 @@
-const API_URL = "http://localhost:8080/api/empresas";
+const API_BASE = (import.meta.env.VITE_API_URL || "").replace(/\/+$/, "");
+const API_URL = `${API_BASE}/api/empresas`;
 
 // Lançado quando o token falta ou expirou. O backend responde 403 sem corpo nesses casos.
 export class SessionExpiredError extends Error {
