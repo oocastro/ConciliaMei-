@@ -12,6 +12,7 @@ import bankAccountRoutes from "./routes/bank-account.routes.js";
 import transactionRoutes from "./routes/transaction.routes.js";
 import settingsRoutes from "./routes/settings.routes.js";
 import chargeRoutes from "./routes/charge.routes.js";
+import chatbotRoutes from "./routes/chatbot.routes.js";
 
 const app = express();
 
@@ -38,17 +39,13 @@ app.use(morgan("dev"));
 
 // Rotas da API
 app.use("/api/health", healthRoutes);
-
 app.use("/api/auth", authRoutes);
-
 app.use("/api/legal", legalRoutes);
-
 app.use("/api/bank-accounts", bankAccountRoutes);
-
 app.use("/api/transactions", transactionRoutes);
-
 app.use("/api/settings", settingsRoutes);
 app.use("/api/charges", chargeRoutes);
+app.use("/api/chatbot", chatbotRoutes);
 
 // Exportação da aplicação
 export default app;
