@@ -12,7 +12,6 @@ import HeroSection from "./components/HeroSection";
 
 import DashboardPage from "./pages/dashboard/DashboardPage";
 import Conciliacao from "./pages/fiscal/Conciliacao";
-import Pagamentos from "./pages/fiscal/Pagamentos";
 import Cobrancas from "./pages/fiscal/Cobrancas";
 import Extratos from "./pages/fiscal/Extratos";
 
@@ -162,7 +161,6 @@ function App() {
                         <Route element={<Navbar />}>
                             <Route path="/dashboard" element={<DashboardPage />} />
                             <Route path="/conciliacao" element={<Conciliacao />} />
-                            <Route path="/pagamentos" element={<Pagamentos />} />
                             <Route path="/cobrancas" element={<Cobrancas />} />
                             <Route path="/extratos" element={<Extratos />} />
                             <Route path="/settings" element={<SettingsPage />} />
