@@ -8,14 +8,11 @@ import {
   LoaderCircle,
 } from "lucide-react";
 
-import { sendChatbotMessage } from "../api/chatbotApi";
-
 const INITIAL_MESSAGE = {
   role: "assistant",
   content:
-    "Olá! Sou o assistente do ConciliaMEI. Posso ajudar com dúvidas sobre organização financeira, receitas, despesas e utilização da plataforma.",
+    "Olá! Eu sou a Méi, assistente virtual do ConciliaMEI. Posso ajudar com dúvidas sobre organização financeira, receitas, despesas e utilização da plataforma.",
 };
-
 export default function ChatbotWidget() {
   const [isOpen, setIsOpen] = useState(false);
   const [input, setInput] = useState("");
@@ -89,7 +86,7 @@ export default function ChatbotWidget() {
       {/* Popup do chat */}
       {isOpen && (
         <section
-          aria-label="Assistente ConciliaMEI"
+          aria-label="Méi,Assistente virtual do ConciliaMEI"
           className="flex flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-2xl"
           style={{
             position: "fixed",
@@ -109,10 +106,10 @@ export default function ChatbotWidget() {
 
               <div>
                 <h2 className="text-sm font-semibold text-foreground">
-                  Assistente ConciliaMEI
+                  Méi
                 </h2>
                 <p className="text-xs text-muted-foreground">
-                  Assistente virtual
+                  Assistente virtual do conciliaMEI
                 </p>
               </div>
             </div>
