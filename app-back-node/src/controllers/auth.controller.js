@@ -1,6 +1,8 @@
 import {
     registerUser,
     loginUser,
+    googleLoginUser,
+    googleRegisterUser,
     findUserById,
     refreshUserSession,
     revokeRefreshToken,
@@ -13,6 +15,8 @@ import {
 import {
     registerSchema,
     loginSchema,
+    googleLoginSchema,
+    googleRegisterSchema,
     changePasswordSchema,
     forgotPasswordSchema,
     resetPasswordSchema,
@@ -184,5 +188,38 @@ export async function deleteAccount(req, res) {
         });
     } catch (error) {
         return handleError(res, error, "Não foi possível excluir sua conta.");
+    }
+}
+
+
+export async function googleLogin(req, res) {
+    const validation = googleLoginSchema.safeParse(req.body);
+    if (!validation.success) return validationError(res, validation);
+
+    try {
+        const result = await googleLoginUser(validation.data);
+        return res.status(200).json({
+            status: "success",
+            message: "Login com Google realizado com sucesso.",
+            ...result,
+        });
+    } catch (error) {
+        return handleError(res, error, "Erro ao realizar login com Google.");
+    }
+}
+
+export async function googleRegister(req, res) {
+    const validation = googleRegisterSchema.safeParse(req.body);
+    if (!validation.success) return validationError(res, validation);
+
+    try {
+        const result = await googleRegisterUser(validation.data);
+        return res.status(201).json({
+            status: "success",
+            message: "Cadastro com Google realizado com sucesso.",
+            ...result,
+        });
+    } catch (error) {
+        return handleError(res, error, "Erro ao cadastrar com Google.");
     }
 }

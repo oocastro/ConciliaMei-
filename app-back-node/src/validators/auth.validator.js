@@ -57,3 +57,20 @@ export const deleteAccountSchema = z.object({
 export const refreshTokenSchema = z.object({
     refreshToken: z.string().min(1, "Refresh token obrigatório."),
 });
+
+
+export const googleLoginSchema = z.object({
+    credential: z.string().min(20).max(10000),
+});
+
+export const googleRegisterSchema = z.object({
+    credential: z.string().min(20).max(10000),
+    acceptPrivacy: z.boolean().refine(
+        value => value === true,
+        "É necessário aceitar o Aviso de Privacidade."
+    ),
+    acceptTerms: z.boolean().refine(
+        value => value === true,
+        "É necessário aceitar os Termos de Uso."
+    ),
+});

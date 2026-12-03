@@ -3,6 +3,8 @@ import { Router } from "express";
 import {
     register,
     login,
+    googleLogin,
+    googleRegister,
     getCurrentUser,
     refresh,
     logout,
@@ -19,6 +21,8 @@ const router = Router();
 
 router.post("/register", authLimiter, register);
 router.post("/login", authLimiter, login);
+router.post("/google/login", authLimiter, googleLogin);
+router.post("/google/register", authLimiter, googleRegister);
 router.post("/refresh", refresh);
 router.post("/logout", logout);
 

@@ -145,3 +145,31 @@ export async function deleteAccount(currentPassword) {
 
     return tratarResposta(response);
 }
+
+export async function googleLogin(credential) {
+    const response = await fetch(`${API_URL}/google/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ credential }),
+    });
+
+    return tratarResposta(response);
+}
+
+export async function googleRegister(
+    credential,
+    acceptPrivacy,
+    acceptTerms
+) {
+    const response = await fetch(`${API_URL}/google/register`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+            credential,
+            acceptPrivacy,
+            acceptTerms,
+        }),
+    });
+
+    return tratarResposta(response);
+}

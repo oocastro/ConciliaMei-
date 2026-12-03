@@ -6,11 +6,14 @@ import {
 
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
+import { OAuth2Client } from "google-auth-library";
 
 import pool from "../config/database.js";
 import authConfig from "../config/auth.js";
 import { sendPasswordResetEmail } from "./mail.service.js";
 import { getLegalStatus, saveRegistrationAcceptances } from "./legal.service.js";
+
+const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
 function publicUser(user) {
     return {
@@ -383,6 +386,197 @@ export async function deleteUserAccount(userId, { currentPassword }) {
             );
             conflict.statusCode = 409;
             throw conflict;
+        }
+
+        throw error;
+    } finally {
+        connection.release();
+    }
+}
+
+
+async function verifyGoogleCredential(credential) {
+    if (!process.env.GOOGLE_CLIENT_ID) {
+        const error = new Error("Login com Google não está configurado no servidor.");
+        error.statusCode = 503;
+        throw error;
+    }
+
+    try {
+        const ticket = await googleClient.verifyIdToken({
+            idToken: credential,
+            audience: process.env.GOOGLE_CLIENT_ID,
+        });
+
+        const payload = ticket.getPayload();
+
+        if (
+            !payload ||
+            !payload.sub ||
+            !payload.email ||
+            payload.email_verified !== true
+        ) {
+            const error = new Error("Não foi possível validar a conta Google.");
+            error.statusCode = 401;
+            throw error;
+        }
+
+        return {
+            googleSub: payload.sub,
+            email: payload.email.toLowerCase(),
+            name: payload.name || payload.given_name || "Usuário",
+        };
+    } catch (cause) {
+        if (cause.statusCode) throw cause;
+
+        const error = new Error("Token do Google inválido ou expirado.");
+        error.statusCode = 401;
+        throw error;
+    }
+}
+
+async function createGoogleSession(user, executor = pool) {
+    const safeUser = publicUser(user);
+    const token = createAccessToken(safeUser);
+    const refreshToken = createRefreshToken();
+
+    await saveRefreshToken(user.id, refreshToken, executor);
+
+    return {
+        user: safeUser,
+        token,
+        refreshToken,
+        legalStatus: await getLegalStatus(user.id, executor),
+    };
+}
+
+export async function googleLoginUser({ credential }) {
+    const google = await verifyGoogleCredential(credential);
+    const connection = await pool.getConnection();
+
+    try {
+        await connection.beginTransaction();
+
+        let [rows] = await connection.execute(
+            `SELECT id, name, email, google_sub
+             FROM users
+             WHERE google_sub = ?
+             LIMIT 1
+             FOR UPDATE`,
+            [google.googleSub]
+        );
+
+        let user = rows[0];
+
+        if (!user) {
+            [rows] = await connection.execute(
+                `SELECT id, name, email, google_sub
+                 FROM users
+                 WHERE email = ?
+                 LIMIT 1
+                 FOR UPDATE`,
+                [google.email]
+            );
+
+            user = rows[0];
+
+            if (user && user.google_sub && user.google_sub !== google.googleSub) {
+                const error = new Error("Esta conta está vinculada a outra conta Google.");
+                error.statusCode = 409;
+                throw error;
+            }
+
+            if (user && !user.google_sub) {
+                await connection.execute(
+                    "UPDATE users SET google_sub = ? WHERE id = ?",
+                    [google.googleSub, user.id]
+                );
+                user.google_sub = google.googleSub;
+            }
+        }
+
+        if (!user) {
+            const error = new Error("Não existe uma conta vinculada a este Google. Faça seu cadastro primeiro.");
+            error.statusCode = 404;
+            throw error;
+        }
+
+        const session = await createGoogleSession(user, connection);
+
+        await connection.commit();
+        return session;
+    } catch (error) {
+        await connection.rollback();
+        throw error;
+    } finally {
+        connection.release();
+    }
+}
+
+export async function googleRegisterUser({
+    credential,
+    acceptPrivacy,
+    acceptTerms,
+}) {
+    if (acceptPrivacy !== true || acceptTerms !== true) {
+        const error = new Error("É necessário aceitar o Aviso de Privacidade e os Termos de Uso.");
+        error.statusCode = 400;
+        throw error;
+    }
+
+    const google = await verifyGoogleCredential(credential);
+    const connection = await pool.getConnection();
+
+    try {
+        await connection.beginTransaction();
+
+        const [existing] = await connection.execute(
+            `SELECT id FROM users
+             WHERE email = ? OR google_sub = ?
+             LIMIT 1
+             FOR UPDATE`,
+            [google.email, google.googleSub]
+        );
+
+        if (existing.length) {
+            const error = new Error("Já existe uma conta com este e-mail. Tente entrar.");
+            error.statusCode = 409;
+            throw error;
+        }
+
+        const id = randomUUID();
+
+        // A tabela atual exige uma senha. A senha aleatória não é exibida
+        // nem utilizada no acesso com Google.
+        const generatedPassword = randomBytes(48).toString("base64url");
+        const passwordHash = await bcrypt.hash(
+            generatedPassword,
+            authConfig.bcryptRounds
+        );
+
+        await connection.execute(
+            `INSERT INTO users (id, name, email, password, google_sub)
+             VALUES (?, ?, ?, ?, ?)`,
+            [id, google.name, google.email, passwordHash, google.googleSub]
+        );
+
+        await saveRegistrationAcceptances(id, connection);
+
+        const session = await createGoogleSession({
+            id,
+            name: google.name,
+            email: google.email,
+        }, connection);
+
+        await connection.commit();
+        return session;
+    } catch (error) {
+        await connection.rollback();
+
+        if (error.code === "ER_DUP_ENTRY") {
+            const duplicate = new Error("Já existe uma conta com este e-mail.");
+            duplicate.statusCode = 409;
+            throw duplicate;
         }
 
         throw error;

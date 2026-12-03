@@ -35,6 +35,7 @@ services:
       MAIL_FROM: ${MAIL_FROM}
       GEMINI_API_KEY: ${GEMINI_API_KEY:?Defina GEMINI_API_KEY no .env}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?Defina GOOGLE_CLIENT_ID no .env}
     ports:
       - "3001:3001"
     depends_on:
