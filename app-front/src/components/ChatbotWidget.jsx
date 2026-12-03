@@ -1,3 +1,4 @@
+import { sendChatbotMessage } from "../api/chatbotApi";
 
 import { useEffect, useRef, useState } from "react";
 import {
