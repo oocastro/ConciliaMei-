@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from "react";
 import { Link, Outlet, useLocation } from "react-router-dom";
 import {
@@ -9,12 +10,20 @@ import {
   UserRound,
 } from "lucide-react";
 
+import ChatbotWidget from "./ChatbotWidget";
+
 const links = [
   { label: "Início", href: "/dashboard" },
   { label: "Conciliação", href: "/conciliacao" },
-  { label: "Pagamentos", href: "/pagamentos" },
   { label: "Cobranças", href: "/cobrancas" },
   { label: "Extratos", href: "/extratos" },
+];
+
+const chatbotPages = [
+  "/dashboard",
+  "/conciliacao",
+  "/cobrancas",
+  "/extratos",
 ];
 
 function getUserData() {
@@ -73,6 +82,8 @@ export default function Navbar() {
   const { name, email } = getUserData();
   const initials = getInitials(name, email);
   const profileLabel = name || email || "Meu perfil";
+
+  const showChatbot = chatbotPages.includes(pathname);
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
@@ -210,6 +221,9 @@ export default function Navbar() {
       </header>
 
       <Outlet />
+
+      {/* Popup flutuante da IA */}
+      {showChatbot && <ChatbotWidget />}
     </>
   );
 }
