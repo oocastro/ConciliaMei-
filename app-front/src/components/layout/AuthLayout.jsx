@@ -9,7 +9,7 @@ function Brand({ compact = false }) {
             {!compact && <span className="brand-tagline">Notas fiscais e pagamentos em um só lugar.</span>}
         </div>
     );
-}
+}   
 
 function AuthIllustration() {
     return (
@@ -105,12 +105,7 @@ export function AuthDivider() {
     return <div className="auth-divider"><span>ou</span></div>;
 }
 
-export function AuthNotice({ children, type = 'error' }) {
-    if (!children) return null;
-
-    const className = type === 'success'
-        ? 'auth-notice auth-notice-success'
-        : 'auth-notice';
-
-    return <p className={className} role="status">{children}</p>;
+export function AuthNotice({ children }) {
+    return children ? <p className="auth-notice" role="status">{children}</p> : null;
 }
+

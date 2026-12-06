@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from "react";
 import { Link, Outlet, useLocation } from "react-router-dom";
 import {
@@ -10,20 +9,14 @@ import {
   UserRound,
 } from "lucide-react";
 
-import ChatbotWidget from "./ChatbotWidget";
+import ChatbotWidget from "../chatbot/ChatbotWidget";
+import { useAuth } from "../../context/useAuth";
 
 const links = [
   { label: "Início", href: "/dashboard" },
   { label: "Conciliação", href: "/conciliacao" },
-  { label: "Cobranças", href: "/cobrancas" },
   { label: "Extratos", href: "/extratos" },
-];
-
-const chatbotPages = [
-  "/dashboard",
-  "/conciliacao",
-  "/cobrancas",
-  "/extratos",
+  { label: "Cobranças", href: "/cobrancas" },
 ];
 
 function getUserData() {
@@ -78,25 +71,33 @@ export default function Navbar() {
   );
 
   const { pathname } = useLocation();
+  const { user } = useAuth();
 
-  const { name, email } = getUserData();
+  const storedUser = getUserData();
+
+  const name =
+    typeof user?.name === "string" &&
+    user.name.trim() &&
+    user.name.trim() !== "undefined"
+      ? user.name.trim()
+      : storedUser.name;
+
+  const email =
+    typeof user?.email === "string" && user.email.trim()
+      ? user.email.trim()
+      : storedUser.email;
+
   const initials = getInitials(name, email);
   const profileLabel = name || email || "Meu perfil";
-
-  const showChatbot = chatbotPages.includes(pathname);
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
   }, [dark]);
 
-  useEffect(() => {
-    setMenuOpen(false);
-  }, [pathname]);
-
   return (
     <>
       <header className="sticky top-0 z-50 w-full border-b border-border bg-background/90 backdrop-blur-md">
-        <nav className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
+        <nav className="mx-auto grid h-16 max-w-7xl grid-cols-[1fr_auto_1fr] items-center px-4 sm:px-6 lg:px-8">
 
           {/* Logo */}
           <Link
@@ -144,7 +145,7 @@ export default function Navbar() {
           </div>
 
           {/* Ações */}
-          <div className="flex items-center gap-2">
+          <div className="flex items-center justify-self-end gap-2">
 
             {/* Tema */}
             <button
@@ -221,9 +222,7 @@ export default function Navbar() {
       </header>
 
       <Outlet />
-
-      {/* Popup flutuante da IA */}
-      {showChatbot && <ChatbotWidget />}
+      <ChatbotWidget />
     </>
   );
 }

@@ -1,40 +1,19 @@
-
-const API_BASE = (
-  import.meta.env.VITE_API_URL || "http://localhost:3001/api"
-).replace(/\/+$/, "");
+import { apiRequest } from "./apiClient";
 
 export async function sendChatbotMessage(message, history = []) {
-  const token = localStorage.getItem("token");
+    const response = await apiRequest("/api/chatbot/message", {
+        method: "POST",
+        body: JSON.stringify({
+            message,
+            history: history.slice(-8),
+        }),
+    });
 
-  if (!token) {
-    throw new Error("Sua sessão expirou. Entre novamente na plataforma.");
-  }
+    const reply = response?.data?.reply;
 
-  const response = await fetch(`${API_BASE}/chatbot/message`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify({
-      message,
-      history: history.slice(-8),
-    }),
-  });
+    if (!reply) {
+        throw new Error("A Méi não retornou uma resposta válida.");
+    }
 
-  const data = await response.json().catch(() => null);
-
-  if (!response.ok) {
-    throw new Error(
-      data?.message || "Não foi possível obter uma resposta do assistente."
-    );
-  }
-
-  const reply = data?.data?.reply ?? data?.reply;
-
-  if (!reply || typeof reply !== "string") {
-    throw new Error("O assistente retornou uma resposta inválida.");
-  }
-
-  return reply;
+    return reply;
 }

@@ -1,175 +1,143 @@
-const API_BASE = (
-    import.meta.env.VITE_API_URL || "http://localhost:3001/api"
-).replace(/\/+$/, "");
+import API_URL from "./apiConfig";
+import { apiRequest } from "./apiClient";
+import {
+    setAccessToken,
+    clearAccessToken,
+} from "../lib/tokenStore";
+import { refreshAuthSession } from "./sessionApi";
 
-const API_URL = `${API_BASE}/auth`;
-const LEGAL_URL = `${API_BASE}/legal`;
+const AUTH_URL = `${API_URL}/api/auth`;
 
-async function tratarResposta(response) {
+async function parseResponse(response) {
     const data = await response.json().catch(() => null);
 
     if (!response.ok) {
-        const error = new Error(
-            data?.message || "Não foi possível realizar a operação."
+        throw new Error(
+            data?.message || "Não foi possível concluir a operação."
         );
-        error.status = response.status;
-        error.code = data?.code;
-        error.data = data;
-        throw error;
     }
 
     return data;
 }
 
+// Rotas públicas (sem token): login, cadastro, esqueci/redefinir senha
+async function post(path, payload) {
+    let response;
+
+    try {
+        response = await fetch(`${AUTH_URL}${path}`, {
+            method: "POST",
+            headers: {
+                Accept: "application/json",
+                "Content-Type": "application/json",
+            },
+            credentials: "include",
+            body: JSON.stringify(payload),
+        });
+    } catch {
+        throw new Error("Não foi possível conectar ao servidor.");
+    }
+
+    return parseResponse(response);
+}
+
 export async function login(email, password) {
-    const response = await fetch(`${API_URL}/login`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
-    });
+    const result = await post("/login", { email, password });
 
-    return tratarResposta(response);
-}
-
-export async function register(name, email, password, acceptPrivacy, acceptTerms) {
-    const response = await fetch(`${API_URL}/register`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-            name,
-            email,
-            password,
-            acceptPrivacy,
-            acceptTerms,
-        }),
-    });
-
-    return tratarResposta(response);
-}
-
-export async function getCurrentUser(token) {
-    const response = await fetch(`${API_URL}/me`, {
-        headers: { Authorization: `Bearer ${token}` },
-    });
-
-    return tratarResposta(response);
-}
-
-export async function getLegalStatus() {
-    const token = localStorage.getItem("token");
+    const authData = result?.data ?? result;
+    const token = authData?.accessToken ?? authData?.token;
 
     if (!token) {
-        throw new Error("Sua sessão expirou. Entre novamente.");
+        throw new Error("O servidor não retornou um token.");
     }
 
-    const response = await fetch(`${LEGAL_URL}/status`, {
-        headers: { Authorization: `Bearer ${token}` },
-    });
+    setAccessToken(token);
 
-    return tratarResposta(response);
-}
-
-export async function acceptLegalDocuments(acceptPrivacy, acceptTerms) {
-    const token = localStorage.getItem("token");
-
-    if (!token) {
-        throw new Error("Sua sessão expirou. Entre novamente.");
-    }
-
-    const response = await fetch(`${LEGAL_URL}/accept`, {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ acceptPrivacy, acceptTerms }),
-    });
-
-    return tratarResposta(response);
-}
-
-export async function changePassword(currentPassword, newPassword) {
-    const token = localStorage.getItem("token");
-
-    if (!token) {
-        throw new Error("Sua sessão expirou. Entre novamente.");
-    }
-
-    const response = await fetch(`${API_URL}/change-password`, {
-        method: "PUT",
-        headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ currentPassword, newPassword }),
-    });
-
-    return tratarResposta(response);
-}
-
-export async function forgotPassword(email) {
-    const response = await fetch(`${API_URL}/forgot-password`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email }),
-    });
-
-    return tratarResposta(response);
-}
-
-export async function resetPassword(token, password) {
-    const response = await fetch(`${API_URL}/reset-password`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token, password }),
-    });
-
-    return tratarResposta(response);
-}
-
-export async function deleteAccount(currentPassword) {
-    const token = localStorage.getItem("token");
-
-    if (!token) {
-        throw new Error("Sua sessão expirou. Entre novamente.");
-    }
-
-    const response = await fetch(`${API_URL}/delete-account`, {
-        method: "DELETE",
-        headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ currentPassword }),
-    });
-
-    return tratarResposta(response);
+    return {
+        ...authData,
+        accessToken: token,
+    };
 }
 
 export async function googleLogin(credential) {
-    const response = await fetch(`${API_URL}/google/login`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ credential }),
-    });
+    const result = await post("/google", { credential });
+    const authData = result?.data ?? result;
+    const token = authData?.accessToken ?? authData?.token;
 
-    return tratarResposta(response);
+    if (!token) {
+        throw new Error("O servidor não retornou um token.");
+    }
+
+    setAccessToken(token);
+
+    return {
+        ...authData,
+        accessToken: token,
+    };
 }
 
-export async function googleRegister(
-    credential,
+export async function register(
+    name,
+    email,
+    password,
     acceptPrivacy,
     acceptTerms
 ) {
-    const response = await fetch(`${API_URL}/google/register`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-            credential,
-            acceptPrivacy,
-            acceptTerms,
-        }),
+    return post("/register", {
+        name,
+        email,
+        password,
+        acceptPrivacy,
+        acceptTerms,
+    });
+}
+
+export async function restoreSession() {
+    return refreshAuthSession();
+}
+
+export async function logout() {
+    try {
+        await fetch(`${AUTH_URL}/logout`, {
+            method: "POST",
+            headers: { Accept: "application/json" },
+            credentials: "include",
+        });
+    } finally {
+        clearAccessToken();
+    }
+}
+
+// ---- Recuperação de senha (rotas públicas) ----
+
+export function forgotPassword(email) {
+    return post("/forgot-password", { email });
+}
+
+export function resetPassword(token, password) {
+    return post("/reset-password", { token, password });
+}
+
+// ---- Rotas autenticadas: o apiRequest já envia o Bearer e renova o token se der 401 ----
+
+export function getCurrentUser() {
+    return apiRequest("/api/auth/me");
+}
+
+export function changePassword(currentPassword, newPassword) {
+    return apiRequest("/api/auth/change-password", {
+        method: "PUT",
+        body: JSON.stringify({ currentPassword, newPassword }),
+    });
+}
+
+export async function deleteAccount(currentPassword) {
+    const result = await apiRequest("/api/auth/delete-account", {
+        method: "DELETE",
+        body: JSON.stringify({ currentPassword }),
     });
 
-    return tratarResposta(response);
+    clearAccessToken();
+
+    return result;
 }

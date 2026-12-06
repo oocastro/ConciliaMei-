@@ -2,7 +2,6 @@ import * as React from "react";
 
 import { cn } from "@/lib/utils";
 
-// Switch simples (sem dependência extra): botão com role="switch".
 const Switch = React.forwardRef(({ checked = false, onCheckedChange, className, ...props }, ref) => (
     <button
         ref={ref}

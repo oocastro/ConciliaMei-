@@ -1,16 +1,15 @@
 import { changePassword as changePasswordApi, deleteAccount as deleteAccountApi } from "@/api/authApi";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Info, Landmark, LogOut, Pencil, Plus, ShieldCheck, SlidersHorizontal, Trash2, User } from "lucide-react";
+import { Info, Landmark, LogOut, Pencil, Plus, ShieldCheck, SlidersHorizontal, Tags, Trash2, User } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import LGPDTermsButton from "@/components/LGPDTermsButton";
+import LGPDTermsButton from "@/components/ui/lgpd/LGPDTermsButton";
 import { cn } from "@/lib/utils";
-import { getPreferences, savePreferences } from "@/api/settingsApi";
 
 /*
  * Sem dados e sem API: tudo chega por props, e nenhuma ação é simulada.
@@ -23,13 +22,14 @@ import { getPreferences, savePreferences } from "@/api/settingsApi";
  * Callbacks (async; se lançarem erro, a mensagem aparece na tela):
  *   onChangePassword({ current, next }), onAddAccount(), onEditAccount(account), onToggleAccount(account),
  *   onAddCategory(type), onEditCategory(category), onDeleteCategory(category),
- *   onSavePreferences(prefs), onRequestDeletion()
+ *   onSavePreferences(prefs), 
  * privacyUrl, termsUrl, appVersion: opcionais
  */
 
 const SECTIONS = [
     { id: "conta", label: "Conta", icon: User },
     { id: "contas", label: "Contas financeiras", icon: Landmark },
+    { id: "categorias", label: "Categorias", icon: Tags },
     { id: "preferencias", label: "Preferências", icon: SlidersHorizontal },
     { id: "privacidade", label: "Privacidade e segurança", icon: ShieldCheck },
     { id: "sobre", label: "Sobre", icon: Info },
@@ -99,56 +99,16 @@ function SectionCard({ title, description, action, children }) {
 const Empty = ({ children }) => <p className="py-6 text-center text-sm text-muted-foreground">{children}</p>;
 
 export default function SettingsPage({
-    user, accounts = [],
+    user, accounts = [], categories = [], preferences,
     onChangePassword, onAddAccount, onEditAccount, onToggleAccount,
+    onAddCategory, onEditCategory, onDeleteCategory, onSavePreferences,
     privacyUrl, termsUrl, appVersion,
 }) {
     const navigate = useNavigate();
     const [active, setActive] = useState("conta");
     const [feedback, setFeedback] = useState({ ok: "", error: "" });
     const [pwd, setPwd] = useState({ current: "", next: "", confirm: "" });
-    const [prefs, setPrefs] = useState({
-        currency: "BRL",
-        dateFormat: "dmy",
-        defaultPeriod: "month",
-        hideValues: false,
-    });
-    const [loadingPreferences, setLoadingPreferences] = useState(true);
-    const [savingPreferences, setSavingPreferences] = useState(false);
-
-    useEffect(() => {
-        let active = true;
-
-        async function loadPreferences() {
-            try {
-                const data = await getPreferences();
-
-                if (active) {
-                    setPrefs((current) => ({
-                        ...current,
-                        ...data.preferences,
-                    }));
-                }
-            } catch (error) {
-                if (active) {
-                    setFeedback({
-                        ok: "",
-                        error: error.message || "Não foi possível carregar as preferências.",
-                    });
-                }
-            } finally {
-                if (active) {
-                    setLoadingPreferences(false);
-                }
-            }
-        }
-
-        loadPreferences();
-
-        return () => {
-            active = false;
-        };
-    }, []);
+    const [prefs, setPrefs] = useState({ defaultPeriod: "month", hideValues: false, ...preferences });
     const [confirmingDeletion, setConfirmingDeletion] = useState(false);
     const [deletionPassword, setDeletionPassword] = useState("");
     const [deletingAccount, setDeletingAccount] = useState(false);
@@ -179,20 +139,20 @@ export default function SettingsPage({
         if (pwd.next.length < 8) return setFeedback({ ok: "", error: "A nova senha precisa ter pelo menos 8 caracteres." });
         if (pwd.next !== pwd.confirm) return setFeedback({ ok: "", error: "As senhas não coincidem. Digite a mesma senha nos dois campos." });
         if (!pwd.current) {
-        setFeedback({ ok: "", error: "Informe sua senha atual." });
-        return;
-    }
-
-    const ok = await run(() => {
-        if (onChangePassword) {
-            return onChangePassword({
-                current: pwd.current,
-                next: pwd.next,
-            });
+            setFeedback({ ok: "", error: "Informe sua senha atual." });
+            return;
         }
 
-        return changePasswordApi(pwd.current, pwd.next);
-    }, "Senha alterada");
+        const ok = await run(() => {
+            if (onChangePassword) {
+                return onChangePassword({
+                    current: pwd.current,
+                    next: pwd.next,
+                });
+            }
+
+            return changePasswordApi(pwd.current, pwd.next);
+        }, "Senha alterada");
         if (ok) setPwd({ current: "", next: "", confirm: "" });
     }
 
@@ -200,7 +160,7 @@ export default function SettingsPage({
         localStorage.removeItem("token");
         localStorage.removeItem("name");
         localStorage.removeItem("user");
-        navigate("/auth/login", { replace: true });
+        navigate("/auth/sign-up", { replace: true });
     }
 
     async function handleDeleteAccount(e) {
@@ -221,7 +181,7 @@ export default function SettingsPage({
             localStorage.removeItem("name");
             localStorage.removeItem("user");
 
-            navigate("/auth/login", { replace: true });
+            navigate("/auth/sign-up", { replace: true });
         } catch (err) {
             setFeedback({
                 ok: "",
@@ -237,7 +197,7 @@ export default function SettingsPage({
         onChange: (e) => { setPwd((p) => ({ ...p, [key]: e.target.value })); setFeedback({ ok: "", error: "" }); },
     });
 
-    const Feedback = () => (
+    const renderFeedback = () => (
         <>
             {feedback.error && <p role="alert" className="text-sm font-medium text-destructive">{feedback.error}</p>}
             {feedback.ok && <p role="status" className="text-sm text-muted-foreground">{feedback.ok}</p>}
@@ -248,7 +208,7 @@ export default function SettingsPage({
         <main className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
             <header className="mb-6">
                 <h1 className="text-2xl font-bold tracking-tight">Configurações</h1>
-                <p className="text-sm text-muted-foreground">Conta, contas financeiras e preferências.</p>
+                <p className="text-sm text-muted-foreground">Conta, contas financeiras, categorias e preferências.</p>
             </header>
 
             <div className="grid gap-6 md:grid-cols-[220px_1fr]">
@@ -299,7 +259,7 @@ export default function SettingsPage({
                                     <Field id="senhaConfirmar" label="Confirmar nova senha">
                                         <Input id="senhaConfirmar" type="password" autoComplete="new-password" {...bindPwd("confirm")} />
                                     </Field>
-                                    <Feedback />
+                                    {renderFeedback()}
                                     <div className="flex justify-end">
                                         <Button type="submit" >Salvar alterações</Button>
                                     </div>
@@ -362,24 +322,65 @@ export default function SettingsPage({
                             ) : (
                                 <Empty>Nenhuma conta cadastrada. Adicione uma conta para importar seus extratos.</Empty>
                             )}
-                            <div className="mt-3"><Feedback /></div>
+                            <div className="mt-3">{renderFeedback()}</div>
+                        </SectionCard>
+                    )}
+
+                    {active === "categorias" && (
+                        <SectionCard title="Categorias" description="Organize suas receitas e despesas.">
+                            <div className="grid gap-8">
+                                {[["income", "Receitas"], ["expense", "Despesas"]].map(([type, title]) => {
+                                    const list = categories.filter((c) => c.type === type);
+                                    return (
+                                        <div key={type}>
+                                            <div className="mb-2 flex items-center justify-between">
+                                                <h3 className="text-sm font-semibold">{title}</h3>
+                                                <Button type="button" size="sm" variant="outline" disabled={!onAddCategory}
+                                                    onClick={() => run(() => onAddCategory(type))}>
+                                                    <Plus />Nova categoria
+                                                </Button>
+                                            </div>
+                                            {list.length ? (
+                                                <ul className="divide-y border-y">
+                                                    {list.map((category) => (
+                                                        <li key={category.id} className="flex items-center justify-between gap-3 py-3">
+                                                            <div className="flex min-w-0 items-center gap-2">
+                                                                <span className={cn("h-2 w-2 shrink-0 rounded-full", type === "income" ? "bg-status-paid" : "bg-status-discrepant")} />
+                                                                <span className="truncate text-sm font-medium">{category.name}</span>
+                                                            </div>
+                                                            <div className="flex items-center gap-1">
+                                                                <Button type="button" variant="ghost" size="icon" className="h-8 w-8" title="Editar"
+                                                                    disabled={!onEditCategory} onClick={() => run(() => onEditCategory(category))}>
+                                                                    <Pencil className="h-4 w-4" />
+                                                                </Button>
+                                                                <Button type="button" variant="ghost" size="icon" className="h-8 w-8" title="Excluir"
+                                                                    disabled={!onDeleteCategory} onClick={() => run(() => onDeleteCategory(category), "Categoria excluída")}>
+                                                                    <Trash2 className="h-4 w-4" />
+                                                                </Button>
+                                                            </div>
+                                                        </li>
+                                                    ))}
+                                                </ul>
+                                            ) : (
+                                                <Empty>Nenhuma categoria de {title.toLowerCase()}.</Empty>
+                                            )}
+                                        </div>
+                                    );
+                                })}
+                                {renderFeedback()}
+                            </div>
                         </SectionCard>
                     )}
 
                     {active === "preferencias" && (
                         <SectionCard title="Preferências" description="Como o ConciliaMEI exibe suas informações.">
                             <div className="grid max-w-md gap-5">
-                                {loadingPreferences && (
-                                    <p className="text-sm text-muted-foreground">
-                                        Carregando preferências...
-                                    </p>
-                                )}
                                 <div className="grid gap-5 sm:grid-cols-2">
                                     <Field id="moeda" label="Moeda">
-                                        <SelectField id="moeda" value="BRL" disabled onChange={() => {}} options={[{ value: "BRL", label: "Real brasileiro (BRL)" }]} />
+                                        <SelectField id="moeda" value="BRL" disabled onChange={() => { }} options={[{ value: "BRL", label: "Real brasileiro (BRL)" }]} />
                                     </Field>
                                     <Field id="formatoData" label="Formato de data">
-                                        <SelectField id="formatoData" value="dmy" disabled onChange={() => {}} options={[{ value: "dmy", label: "DD/MM/AAAA" }]} />
+                                        <SelectField id="formatoData" value="dmy" disabled onChange={() => { }} options={[{ value: "dmy", label: "DD/MM/AAAA" }]} />
                                     </Field>
                                 </div>
                                 <Field id="periodo" label="Período padrão do dashboard">
@@ -394,204 +395,183 @@ export default function SettingsPage({
                                         onChange={(v) => { setPrefs((p) => ({ ...p, hideValues: v })); setFeedback({ ok: "", error: "" }); }}
                                     />
                                 </div>
-                                <Feedback />
+                                {renderFeedback()}
                                 <div className="flex justify-end">
-                                    <Button
-                                        type="button"
-                                        disabled={loadingPreferences || savingPreferences}
-                                        onClick={async () => {
-                                            setSavingPreferences(true);
-
-                                            const success = await run(
-                                                async () => {
-                                                    const data = await savePreferences(prefs);
-
-                                                    if (data.preferences) {
-                                                        setPrefs((current) => ({
-                                                            ...current,
-                                                            ...data.preferences,
-                                                        }));
-                                                    }
-                                                },
-                                                "Preferências salvas com sucesso."
-                                            );
-
-                                            setSavingPreferences(false);
-                                        }}
-                                    >
-                                        {savingPreferences ? "Salvando..." : "Salvar alterações"}
+                                    <Button type="button" disabled={!onSavePreferences}
+                                        onClick={() => run(() => onSavePreferences(prefs), "Preferências salvas")}>
+                                        Salvar alterações
                                     </Button>
                                 </div>
                             </div>
                         </SectionCard>
                     )}
 
-                                    {active === "privacidade" && (
-                    <SectionCard
-                        title="Privacidade e segurança"
-                        description="Saiba como o ConciliaMEI trata seus dados e protege sua privacidade."
-                    >
-                        <div className="grid max-w-2xl gap-6 text-sm">
+                    {active === "privacidade" && (
+                        <SectionCard
+                            title="Privacidade e segurança"
+                            description="Saiba como o ConciliaMEI trata seus dados e protege sua privacidade."
+                        >
+                            <div className="grid max-w-2xl gap-6 text-sm">
 
-                        {/* Dados financeiros */}
-                        <div className="grid gap-2">
-                            <h3 className="font-semibold">Dados financeiros</h3>
+                                {/* Dados financeiros */}
+                                <div className="grid gap-2">
+                                    <h3 className="font-semibold">Dados financeiros</h3>
 
-                            <p>
-                            O ConciliaMEI não solicita nem armazena senhas bancárias.
-                            Os extratos são importados manualmente pelo usuário, nos
-                            formatos OFX e CSV.
-                            </p>
+                                    <p>
+                                        O ConciliaMEI não solicita nem armazena senhas bancárias.
+                                        Os extratos são importados manualmente pelo usuário, nos
+                                        formatos OFX e CSV.
+                                    </p>
 
-                            <p className="text-muted-foreground">
-                            As informações financeiras cadastradas ou importadas,
-                            como contas e movimentações, são utilizadas
-                            para disponibilizar as funcionalidades da plataforma.
-                            </p>
-                        </div>
-
-                        {/* Fotografias e imagens */}
-                        <div className="grid gap-2 border-t pt-5">
-                            <h3 className="font-semibold">
-                            Fotografias, imagens e capturas de tela
-                            </h3>
-
-                            <p>
-                            O ConciliaMEI não possui, em suas funcionalidades atuais,
-                            recursos destinados à captura de fotografias ou gravação
-                            de imagens dos usuários por meio da câmera do dispositivo.
-                            </p>
-
-                            <p>
-                            A plataforma não utiliza reconhecimento facial ou
-                            biometria facial como forma de identificação ou autenticação.
-                            </p>
-
-                            <p>
-                            O ConciliaMEI também não realiza captura automática ou
-                            gravação da tela do dispositivo do usuário.
-                            </p>
-
-                            <p>
-                            As funcionalidades atuais não têm como finalidade coletar
-                            ou armazenar fotografias pessoais, imagens da galeria do
-                            dispositivo ou capturas de tela dos usuários.
-                            </p>
-
-                            <p>
-                            As imagens eventualmente utilizadas pelo próprio usuário
-                            fora da plataforma, por meio de recursos do sistema
-                            operacional, navegador ou outros aplicativos, não são
-                            controladas pelo ConciliaMEI.
-                            </p>
-
-                            <p className="text-muted-foreground">
-                            Caso novas funcionalidades envolvendo envio, captura ou
-                            armazenamento de imagens sejam implementadas, esta política
-                            deverá ser atualizada para informar sua finalidade e forma
-                            de tratamento.
-                            </p>
-                        </div>
-
-                        {/* Tratamento de dados */}
-                        <div className="grid gap-2 border-t pt-5">
-                            <h3 className="font-semibold">Tratamento de dados</h3>
-
-                            <p>
-                            Os dados fornecidos pelo usuário são utilizados para
-                            permitir o funcionamento das funcionalidades do
-                            ConciliaMEI, como gerenciamento de contas, movimentações
-                            financeiras e conciliação.
-                            </p>
-
-                            <p className="text-muted-foreground">
-                            O acesso às informações deve respeitar as regras de
-                            autenticação e autorização da plataforma.
-                            </p>
-                        </div>
-
-                        {/* Termos e LGPD */}
-                        <div className="border-t pt-5">
-                            <LGPDTermsButton />
-                        </div>
-
-                        {/* Exclusão de conta */}
-                        <div className="grid gap-3 border-t pt-5">
-                            <div>
-                                <h3 className="font-semibold">Excluir conta e dados</h3>
-
-                                <p className="text-muted-foreground">
-                                    Esta ação é permanente. Para confirmar a exclusão,
-                                    informe sua senha atual. Você será desconectado após
-                                    a conclusão da operação.
-                                </p>
-                            </div>
-
-                            {confirmingDeletion ? (
-                                <form onSubmit={handleDeleteAccount} className="grid max-w-md gap-3">
-                                    <Field
-                                        id="senhaExcluirConta"
-                                        label="Senha atual"
-                                        hint="Confirme sua identidade para excluir a conta."
-                                    >
-                                        <Input
-                                            id="senhaExcluirConta"
-                                            type="password"
-                                            autoComplete="current-password"
-                                            value={deletionPassword}
-                                            onChange={(e) => {
-                                                setDeletionPassword(e.target.value);
-                                                setFeedback({ ok: "", error: "" });
-                                            }}
-                                            disabled={deletingAccount}
-                                        />
-                                    </Field>
-
-                                    <Feedback />
-
-                                    <div className="flex flex-wrap items-center gap-2">
-                                        <Button
-                                            type="submit"
-                                            variant="destructive"
-                                            disabled={deletingAccount || !deletionPassword}
-                                        >
-                                            <Trash2 />
-                                            {deletingAccount ? "Excluindo..." : "Confirmar exclusão"}
-                                        </Button>
-
-                                        <Button
-                                            type="button"
-                                            variant="outline"
-                                            disabled={deletingAccount}
-                                            onClick={() => {
-                                                setConfirmingDeletion(false);
-                                                setDeletionPassword("");
-                                                setFeedback({ ok: "", error: "" });
-                                            }}
-                                        >
-                                            Cancelar
-                                        </Button>
-                                    </div>
-                                </form>
-                            ) : (
-                                <div>
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        onClick={() => {
-                                            setConfirmingDeletion(true);
-                                            setFeedback({ ok: "", error: "" });
-                                        }}
-                                    >
-                                        <Trash2 />
-                                        Excluir minha conta
-                                    </Button>
+                                    <p className="text-muted-foreground">
+                                        As informações financeiras cadastradas ou importadas,
+                                        como contas, movimentações e categorias, são utilizadas
+                                        para disponibilizar as funcionalidades da plataforma.
+                                    </p>
                                 </div>
-                            )}
-                        </div>
-                        </div>
-                    </SectionCard>
-)}
+
+                                {/* Fotografias e imagens */}
+                                <div className="grid gap-2 border-t pt-5">
+                                    <h3 className="font-semibold">
+                                        Fotografias, imagens e capturas de tela
+                                    </h3>
+
+                                    <p>
+                                        O ConciliaMEI não possui, em suas funcionalidades atuais,
+                                        recursos destinados à captura de fotografias ou gravação
+                                        de imagens dos usuários por meio da câmera do dispositivo.
+                                    </p>
+
+                                    <p>
+                                        A plataforma não utiliza reconhecimento facial ou
+                                        biometria facial como forma de identificação ou autenticação.
+                                    </p>
+
+                                    <p>
+                                        O ConciliaMEI também não realiza captura automática ou
+                                        gravação da tela do dispositivo do usuário.
+                                    </p>
+
+                                    <p>
+                                        As funcionalidades atuais não têm como finalidade coletar
+                                        ou armazenar fotografias pessoais, imagens da galeria do
+                                        dispositivo ou capturas de tela dos usuários.
+                                    </p>
+
+                                    <p>
+                                        As imagens eventualmente utilizadas pelo próprio usuário
+                                        fora da plataforma, por meio de recursos do sistema
+                                        operacional, navegador ou outros aplicativos, não são
+                                        controladas pelo ConciliaMEI.
+                                    </p>
+
+                                    <p className="text-muted-foreground">
+                                        Caso novas funcionalidades envolvendo envio, captura ou
+                                        armazenamento de imagens sejam implementadas, esta política
+                                        deverá ser atualizada para informar sua finalidade e forma
+                                        de tratamento.
+                                    </p>
+                                </div>
+
+                                {/* Tratamento de dados */}
+                                <div className="grid gap-2 border-t pt-5">
+                                    <h3 className="font-semibold">Tratamento de dados</h3>
+
+                                    <p>
+                                        Os dados fornecidos pelo usuário são utilizados para
+                                        permitir o funcionamento das funcionalidades do
+                                        ConciliaMEI, como gerenciamento de contas, movimentações
+                                        financeiras e conciliação.
+                                    </p>
+
+                                    <p className="text-muted-foreground">
+                                        O acesso às informações deve respeitar as regras de
+                                        autenticação e autorização da plataforma.
+                                    </p>
+                                </div>
+
+                                {/* Termos e LGPD */}
+                                <div className="border-t pt-5">
+                                    <LGPDTermsButton />
+                                </div>
+
+                                {/* Exclusão de conta */}
+                                <div className="grid gap-3 border-t pt-5">
+                                    <div>
+                                        <h3 className="font-semibold">Excluir conta e dados</h3>
+
+                                        <p className="text-muted-foreground">
+                                            Esta ação é permanente. Para confirmar a exclusão,
+                                            informe sua senha atual. Você será desconectado após
+                                            a conclusão da operação.
+                                        </p>
+                                    </div>
+
+                                    {confirmingDeletion ? (
+                                        <form onSubmit={handleDeleteAccount} className="grid max-w-md gap-3">
+                                            <Field
+                                                id="senhaExcluirConta"
+                                                label="Senha atual"
+                                                hint="Confirme sua identidade para excluir a conta."
+                                            >
+                                                <Input
+                                                    id="senhaExcluirConta"
+                                                    type="password"
+                                                    autoComplete="current-password"
+                                                    value={deletionPassword}
+                                                    onChange={(e) => {
+                                                        setDeletionPassword(e.target.value);
+                                                        setFeedback({ ok: "", error: "" });
+                                                    }}
+                                                    disabled={deletingAccount}
+                                                />
+                                            </Field>
+
+                                            {renderFeedback()}
+
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <Button
+                                                    type="submit"
+                                                    variant="destructive"
+                                                    disabled={deletingAccount || !deletionPassword}
+                                                >
+                                                    <Trash2 />
+                                                    {deletingAccount ? "Excluindo..." : "Confirmar exclusão"}
+                                                </Button>
+
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    disabled={deletingAccount}
+                                                    onClick={() => {
+                                                        setConfirmingDeletion(false);
+                                                        setDeletionPassword("");
+                                                        setFeedback({ ok: "", error: "" });
+                                                    }}
+                                                >
+                                                    Cancelar
+                                                </Button>
+                                            </div>
+                                        </form>
+                                    ) : (
+                                        <div>
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                onClick={() => {
+                                                    setConfirmingDeletion(true);
+                                                    setFeedback({ ok: "", error: "" });
+                                                }}
+                                            >
+                                                <Trash2 />
+                                                Excluir minha conta
+                                            </Button>
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                        </SectionCard>
+                    )}
                     {active === "sobre" && (
                         <SectionCard title="Sobre o ConciliaMEI" description="Controle financeiro e conciliação bancária.">
                             <dl className="grid max-w-xl gap-4">

@@ -1,16 +1,15 @@
-import { StrictMode } from "react";
-import { createRoot } from "react-dom/client";
-import { GoogleOAuthProvider } from "@react-oauth/google";
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
 
-import App from "./App.jsx";
-import "./Styles.css";
+import App from './App.jsx';
+import './Styles.css';
 
-const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+import { AuthProvider } from "@/context/AuthContext.jsx";
 
-createRoot(document.getElementById("root")).render(
+createRoot(document.getElementById('root')).render(
     <StrictMode>
-        <GoogleOAuthProvider clientId={googleClientId || ""}>
+        <AuthProvider>
             <App />
-        </GoogleOAuthProvider>
+        </AuthProvider>
     </StrictMode>
 );
