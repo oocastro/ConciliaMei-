@@ -67,6 +67,7 @@ certs/
 # Variáveis de ambiente e segredos
 .env
 .env.*
+!.env.example
 
 # Arquivos locais
 *.local
@@ -89,5 +90,3 @@ Thumbs.db
 
 # Outros
 .lock-wscript
-# Permitir modelo de configuração
-!.env.example

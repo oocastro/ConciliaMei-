@@ -1,149 +1,130 @@
 import {
-  createCharge,
-  listCharges,
-  getChargeById,
-  updateCharge,
-  cancelCharge,
-  markChargeAsPaid,
+    createCharge,
+    listCharges,
+    findCharge,
+    updateCharge,
+    markChargeAsPaid,
+    cancelCharge,
 } from "../services/charge.service.js";
 
-import {
-  createChargeSchema,
-  updateChargeSchema,
-  listChargesSchema,
-  chargeIdSchema,
-} from "../validators/charge.validator.js";
-
 export async function create(req, res, next) {
-  try {
-    const validation = createChargeSchema.safeParse(req.body);
+    try {
+        const charge = await createCharge(req.user.id, req.body);
 
-    if (!validation.success) {
-      return res.status(400).json({
-        message: "Dados da cobrança inválidos.",
-        errors: validation.error.issues,
-      });
+        return res.status(201).json({
+            status: "success",
+            message: "Charge created successfully.",
+            data: charge,
+        });
+    } catch (error) {
+        next(error);
     }
-
-    const charge = await createCharge(req.user.id, validation.data);
-
-    return res.status(201).json({
-      message: "Cobrança criada com sucesso.",
-      charge,
-    });
-  } catch (error) {
-    return next(error);
-  }
 }
 
 export async function list(req, res, next) {
-  try {
-    const validation = listChargesSchema.safeParse(req.query);
+    try {
+        const result = await listCharges(req.user.id, req.query);
 
-    if (!validation.success) {
-      return res.status(400).json({
-        message: "Filtros inválidos.",
-        errors: validation.error.issues,
-      });
+        return res.status(200).json({
+            status: "success",
+            data: result.charges,
+            pagination: result.pagination,
+        });
+    } catch (error) {
+        next(error);
     }
-
-    const result = await listCharges(req.user.id, validation.data);
-
-    return res.status(200).json(result);
-  } catch (error) {
-    return next(error);
-  }
 }
 
 export async function getById(req, res, next) {
-  try {
-    const validation = chargeIdSchema.safeParse(req.params);
+    try {
+        const charge = await findCharge(req.user.id, req.params.id);
 
-    if (!validation.success) {
-      return res.status(400).json({
-        message: "Identificador de cobrança inválido.",
-        errors: validation.error.issues,
-      });
+        if (!charge) {
+            return res.status(404).json({
+                status: "error",
+                message: "Charge not found.",
+            });
+        }
+
+        return res.status(200).json({
+            status: "success",
+            data: charge,
+        });
+    } catch (error) {
+        next(error);
     }
-
-    const charge = await getChargeById(req.user.id, validation.data.id);
-
-    return res.status(200).json({ charge });
-  } catch (error) {
-    return next(error);
-  }
 }
 
 export async function update(req, res, next) {
-  try {
-    const idValidation = chargeIdSchema.safeParse(req.params);
-    const bodyValidation = updateChargeSchema.safeParse(req.body);
+    try {
+        const charge = await updateCharge(
+            req.user.id,
+            req.params.id,
+            req.body
+        );
 
-    if (!idValidation.success || !bodyValidation.success) {
-      return res.status(400).json({
-        message: "Dados da cobrança inválidos.",
-        errors: [
-          ...(idValidation.success ? [] : idValidation.error.issues),
-          ...(bodyValidation.success ? [] : bodyValidation.error.issues),
-        ],
-      });
+        if (!charge) {
+            return res.status(404).json({
+                status: "error",
+                message: "Charge not found or cannot be updated.",
+            });
+        }
+
+        return res.status(200).json({
+            status: "success",
+            message: "Charge updated successfully.",
+            data: charge,
+        });
+    } catch (error) {
+        next(error);
     }
+}
 
-    const charge = await updateCharge(
-      req.user.id,
-      idValidation.data.id,
-      bodyValidation.data
-    );
+export async function confirmPayment(req, res, next) {
+    try {
+        const charge = await markChargeAsPaid(
+            req.user.id,
+            req.params.id
+        );
 
-    return res.status(200).json({
-      message: "Cobrança atualizada com sucesso.",
-      charge,
-    });
-  } catch (error) {
-    return next(error);
-  }
+        if (!charge) {
+            return res.status(404).json({
+                status: "error",
+                message: "Charge not found or cannot be paid.",
+            });
+        }
+
+        return res.status(200).json({
+            status: "success",
+            message: "Charge payment confirmed successfully.",
+            data: charge,
+        });
+    } catch (error) {
+        next(error);
+    }
 }
 
 export async function cancel(req, res, next) {
-  try {
-    const validation = chargeIdSchema.safeParse(req.params);
+    try {
+        const charge = await cancelCharge(
+            req.user.id,
+            req.params.id
+        );
 
-    if (!validation.success) {
-      return res.status(400).json({
-        message: "Identificador de cobrança inválido.",
-        errors: validation.error.issues,
-      });
+        if (!charge) {
+            return res.status(404).json({
+                status: "error",
+                message: "Charge not found or cannot be cancelled.",
+            });
+        }
+
+        return res.status(200).json({
+            status: "success",
+            message: "Charge cancelled successfully.",
+            data: charge,
+        });
+    } catch (error) {
+        next(error);
     }
-
-    const charge = await cancelCharge(req.user.id, validation.data.id);
-
-    return res.status(200).json({
-      message: "Cobrança cancelada com sucesso.",
-      charge,
-    });
-  } catch (error) {
-    return next(error);
-  }
 }
 
-export async function pay(req, res, next) {
-  try {
-    const validation = chargeIdSchema.safeParse(req.params);
-
-    if (!validation.success) {
-      return res.status(400).json({
-        message: "Identificador de cobrança inválido.",
-        errors: validation.error.issues,
-      });
-    }
-
-    const charge = await markChargeAsPaid(req.user.id, validation.data.id);
-
-    return res.status(200).json({
-      message: "Pagamento confirmado com sucesso.",
-      charge,
-    });
-  } catch (error) {
-    return next(error);
-  }
-}

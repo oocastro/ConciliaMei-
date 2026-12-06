@@ -4,28 +4,25 @@ import authConfig from "../config/auth.js";
 export function authenticateToken(req, res, next) {
     const authorization = req.headers.authorization;
 
-    if (!authorization?.startsWith("Bearer ")) {
+    if (!authorization || !authorization.startsWith("Bearer ")) {
         return res.status(401).json({
             status: "error",
-            message: "Token de autenticação obrigatório.",
+            message: "Authentication token required.",
         });
     }
 
-    const token = authorization.slice(7).trim();
-
-    if (!token) {
-        return res.status(401).json({
-            status: "error",
-            message: "Token de autenticação obrigatório.",
-        });
-    }
+    const token = authorization.split(" ")[1];
 
     try {
-        const payload = jwt.verify(token, authConfig.jwtSecret, {
-            algorithms: ["HS256"],
-            issuer: "conciliamei-api",
-            audience: "conciliamei-client",
-        });
+        const payload = jwt.verify(
+            token,
+            authConfig.jwtSecret,
+            {
+                algorithms: ["HS256"],
+                issuer: "conciliamei-api",
+                audience: "conciliamei-client",
+            }
+        );
 
         req.user = {
             id: payload.sub,
@@ -33,10 +30,10 @@ export function authenticateToken(req, res, next) {
         };
 
         next();
-    } catch {
+    } catch (error) {
         return res.status(401).json({
             status: "error",
-            message: "Token inválido ou expirado.",
+            message: "Invalid or expired token.",
         });
     }
 }

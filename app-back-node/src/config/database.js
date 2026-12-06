@@ -1,15 +1,13 @@
-import mysql from "mysql2/promise";
+import pg from "pg";
 
-const pool = mysql.createPool({
-    host: process.env.DB_HOST || "localhost",
-    port: Number(process.env.DB_PORT || 3306),
-    user: process.env.DB_USER,
-    password: process.env.DB_PASSWORD,
-    database: process.env.DB_NAME,
+const { Pool } = pg;
 
-    waitForConnections: true,
-    connectionLimit: 5,
-    queueLimit: 0,
+const pool = new Pool({
+    connectionString: process.env.DATABASE_URL,
+    ssl: process.env.NODE_ENV === "production"
+        ? { rejectUnauthorized: false }
+        : false,
+    max: 5,
 });
 
 export default pool;

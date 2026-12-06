@@ -1,200 +1,311 @@
+
+
 import { randomUUID } from "node:crypto";
 import pool from "../config/database.js";
 
-function createError(message, statusCode) {
-  const error = new Error(message);
-  error.statusCode = statusCode;
-  return error;
-}
-
-const chargeSelect = `
-  SELECT
-    id,
-    payer_name AS payerName,
-    payer_tax_id AS payerTaxId,
-    description,
-    expected_amount AS expectedAmount,
-    DATE_FORMAT(due_date, '%Y-%m-%d') AS dueDate,
-    status,
-    paid_at AS paidAt,
-    created_at AS createdAt,
-    updated_at AS updatedAt,
-    (status = 'pending' AND due_date < CURRENT_DATE) AS isOverdue
-  FROM charges
-`;
-
 export async function createCharge(userId, data) {
-  const id = randomUUID();
+    const id = randomUUID();
 
-  await pool.execute(
-    `INSERT INTO charges (
-      id,
-      user_id,
-      payer_name,
-      payer_tax_id,
-      description,
-      expected_amount,
-      due_date,
-      status
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending')`,
-    [
-      id,
-      userId,
-      data.payerName,
-      data.payerTaxId || null,
-      data.description,
-      data.expectedAmount,
-      data.dueDate,
-    ]
-  );
+    const query = `
+        INSERT INTO charges (
+            id,
+            user_id,
+            payer_name,
+            payer_tax_id,
+            description,
+            amount,
+            due_date
+        )
+        VALUES ($1, $2, $3, $4, $5, $6, $7)
+        RETURNING
+            id,
+            payer_name AS "payerName",
+            payer_tax_id AS "payerTaxId",
+            description,
+            amount,
+            due_date AS "dueDate",
+            status,
+            paid_at AS "paidAt",
+            created_at AS "createdAt"
+    `;
 
-  return getChargeById(userId, id);
+    const values = [
+        id,
+        userId,
+        data.payerName,
+        data.payerTaxId || null,
+        data.description,
+        data.amount,
+        data.dueDate,
+    ];
+
+    const { rows } = await pool.query(query, values);
+
+    return rows[0];
 }
 
 export async function listCharges(userId, filters) {
-  const conditions = ["user_id = ?"];
-  const params = [userId];
+    const conditions = ["user_id = $1"];
+    const values = [userId];
 
-  if (filters.status) {
-    conditions.push("status = ?");
-    params.push(filters.status);
-  }
+    if (filters.status) {
+        values.push(filters.status);
+        conditions.push(`status = $${values.length}`);
+    }
 
-  if (filters.startDate) {
-    conditions.push("due_date >= ?");
-    params.push(filters.startDate);
-  }
+    if (filters.startDate) {
+        values.push(filters.startDate);
+        conditions.push(`due_date >= $${values.length}`);
+    }
 
-  if (filters.endDate) {
-    conditions.push("due_date <= ?");
-    params.push(filters.endDate);
-  }
+    if (filters.endDate) {
+        values.push(filters.endDate);
+        conditions.push(`due_date <= $${values.length}`);
+    }
 
-  const where = `WHERE ${conditions.join(" AND ")}`;
-  const [[countResult]] = await pool.execute(
-    `SELECT COUNT(*) AS total FROM charges ${where}`,
-    params
-  );
+    const whereClause = conditions.join(" AND ");
 
-  const total = Number(countResult.total);
-  const offset = (filters.page - 1) * filters.limit;
+    const countQuery = `
+        SELECT COUNT(*)::int AS total
+        FROM charges
+        WHERE ${whereClause}
+    `;
 
-  const [items] = await pool.execute(
-    `${chargeSelect}
-     WHERE user_id = ?
-     ${filters.status ? "AND status = ?" : ""}
-     ${filters.startDate ? "AND due_date >= ?" : ""}
-     ${filters.endDate ? "AND due_date <= ?" : ""}
-     ORDER BY due_date ASC, created_at DESC
-     LIMIT ? OFFSET ?`,
-    [...params, filters.limit, offset]
-  );
+    const { rows: countRows } = await pool.query(countQuery, values);
+    const total = countRows[0].total;
 
-  return {
-    items,
-    pagination: {
-      page: filters.page,
-      limit: filters.limit,
-      total,
-      totalPages: Math.ceil(total / filters.limit),
-    },
-  };
+    const page = filters.page;
+    const limit = filters.limit;
+    const offset = (page - 1) * limit;
+
+    const query = `
+        SELECT
+            id,
+            payer_name AS "payerName",
+            payer_tax_id AS "payerTaxId",
+            description,
+            amount,
+            due_date AS "dueDate",
+            status,
+            paid_at AS "paidAt",
+            created_at AS "createdAt"
+        FROM charges
+        WHERE ${whereClause}
+        ORDER BY due_date ASC, created_at DESC
+        LIMIT $${values.length + 1}
+        OFFSET $${values.length + 2}
+    `;
+
+    const { rows } = await pool.query(query, [
+        ...values,
+        limit,
+        offset,
+    ]);
+
+    return {
+        charges: rows,
+        pagination: {
+            page,
+            limit,
+            total,
+            totalPages: Math.ceil(total / limit),
+        },
+    };
 }
 
-export async function getChargeById(userId, chargeId) {
-  const [rows] = await pool.execute(
-    `${chargeSelect} WHERE id = ? AND user_id = ? LIMIT 1`,
-    [chargeId, userId]
-  );
+export async function findCharge(userId, chargeId) {
+    const query = `
+        SELECT
+            id,
+            payer_name AS "payerName",
+            payer_tax_id AS "payerTaxId",
+            description,
+            amount,
+            due_date AS "dueDate",
+            status,
+            paid_at AS "paidAt",
+            created_at AS "createdAt",
+            updated_at AS "updatedAt"
+        FROM charges
+        WHERE id = $1 AND user_id = $2
+    `;
 
-  if (!rows.length) {
-    throw createError("Cobrança não encontrada.", 404);
-  }
+    const { rows } = await pool.query(query, [chargeId, userId]);
 
-  return rows[0];
+    return rows[0] || null;
 }
+
 
 export async function updateCharge(userId, chargeId, data) {
-  const [existing] = await pool.execute(
-    "SELECT status FROM charges WHERE id = ? AND user_id = ? LIMIT 1",
-    [chargeId, userId]
-  );
+    const fields = {
+        payerName: "payer_name",
+        payerTaxId: "payer_tax_id",
+        description: "description",
+        amount: "amount",
+        dueDate: "due_date",
+    };
 
-  if (!existing.length) {
-    throw createError("Cobrança não encontrada.", 404);
-  }
+    const values = [];
+    const updates = [];
 
-  if (existing[0].status !== "pending") {
-    throw createError("Somente cobranças pendentes podem ser editadas.", 409);
-  }
+    for (const [key, column] of Object.entries(fields)) {
+        if (data[key] !== undefined) {
+            values.push(data[key]);
+            updates.push(`${column} = $${values.length}`);
+        }
+    }
 
-  await pool.execute(
-    `UPDATE charges
-     SET payer_name = ?,
-         payer_tax_id = ?,
-         description = ?,
-         expected_amount = ?,
-         due_date = ?
-     WHERE id = ? AND user_id = ? AND status = 'pending'`,
-    [
-      data.payerName,
-      data.payerTaxId || null,
-      data.description,
-      data.expectedAmount,
-      data.dueDate,
-      chargeId,
-      userId,
-    ]
-  );
+    if (updates.length === 0) {
+        return null;
+    }
 
-  return getChargeById(userId, chargeId);
+    const client = await pool.connect();
+    let transactionStarted = false;
+
+    try {
+        await client.query("BEGIN");
+        transactionStarted = true;
+
+        // Busca e bloqueia a cobrança durante a edição.
+        const chargeQuery = `
+            SELECT amount, status
+            FROM charges
+            WHERE id = $1
+              AND user_id = $2
+            FOR UPDATE
+        `;
+
+        const { rows: chargeRows } = await client.query(
+            chargeQuery,
+            [chargeId, userId]
+        );
+
+        if (chargeRows.length === 0 || chargeRows[0].status !== "pending") {
+            await client.query("ROLLBACK");
+            transactionStarted = false;
+            return null;
+        }
+
+        // Verifica quanto já foi vinculado à cobrança.
+        if (data.amount !== undefined) {
+            const linkedQuery = `
+                SELECT COALESCE(SUM(amount), 0) AS "linkedAmount"
+                FROM charge_transactions
+                WHERE charge_id = $1
+                  AND user_id = $2
+            `;
+
+            const { rows: linkedRows } = await client.query(
+                linkedQuery,
+                [chargeId, userId]
+            );
+
+            const linkedAmount = Number(linkedRows[0].linkedAmount);
+
+            if (Number(data.amount) < linkedAmount) {
+                const error = new Error(
+                    "Charge amount cannot be lower than its linked amount."
+                );
+
+                error.code = "CHARGE_AMOUNT_BELOW_LINKED";
+                throw error;
+            }
+        }
+
+        values.push(chargeId);
+        values.push(userId);
+
+        const query = `
+            UPDATE charges
+            SET
+                ${updates.join(", ")},
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = $${values.length - 1}
+              AND user_id = $${values.length}
+              AND status = 'pending'
+            RETURNING
+                id,
+                payer_name AS "payerName",
+                payer_tax_id AS "payerTaxId",
+                description,
+                amount,
+                due_date AS "dueDate",
+                status,
+                paid_at AS "paidAt",
+                created_at AS "createdAt",
+                updated_at AS "updatedAt"
+        `;
+
+        const { rows } = await client.query(query, values);
+
+        await client.query("COMMIT");
+        transactionStarted = false;
+
+        return rows[0] || null;
+    } catch (error) {
+        if (transactionStarted) {
+            await client.query("ROLLBACK");
+        }
+
+        throw error;
+    } finally {
+        client.release();
+    }
+}
+
+
+
+export async function markChargeAsPaid(userId, chargeId) {
+    const query = `
+        UPDATE charges
+        SET
+            status = 'paid',
+            paid_at = CURRENT_TIMESTAMP,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = $1
+          AND user_id = $2
+          AND status = 'pending'
+        RETURNING
+            id,
+            payer_name AS "payerName",
+            payer_tax_id AS "payerTaxId",
+            description,
+            amount,
+            due_date AS "dueDate",
+            status,
+            paid_at AS "paidAt",
+            created_at AS "createdAt",
+            updated_at AS "updatedAt"
+    `;
+
+    const { rows } = await pool.query(query, [chargeId, userId]);
+
+    return rows[0] || null;
 }
 
 export async function cancelCharge(userId, chargeId) {
-  const [result] = await pool.execute(
-    `UPDATE charges
-     SET status = 'cancelled'
-     WHERE id = ? AND user_id = ? AND status = 'pending'`,
-    [chargeId, userId]
-  );
+    const query = `
+        UPDATE charges
+        SET
+            status = 'cancelled',
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = $1
+          AND user_id = $2
+          AND status = 'pending'
+        RETURNING
+            id,
+            payer_name AS "payerName",
+            payer_tax_id AS "payerTaxId",
+            description,
+            amount,
+            due_date AS "dueDate",
+            status,
+            paid_at AS "paidAt",
+            created_at AS "createdAt",
+            updated_at AS "updatedAt"
+    `;
 
-  if (result.affectedRows === 0) {
-    const [rows] = await pool.execute(
-      "SELECT status FROM charges WHERE id = ? AND user_id = ? LIMIT 1",
-      [chargeId, userId]
-    );
+    const { rows } = await pool.query(query, [chargeId, userId]);
 
-    if (!rows.length) {
-      throw createError("Cobrança não encontrada.", 404);
-    }
-
-    throw createError("Somente cobranças pendentes podem ser canceladas.", 409);
-  }
-
-  return getChargeById(userId, chargeId);
-}
-
-export async function markChargeAsPaid(userId, chargeId) {
-  const [result] = await pool.execute(
-    `UPDATE charges
-     SET status = 'paid',
-         paid_at = CURRENT_TIMESTAMP
-     WHERE id = ? AND user_id = ? AND status = 'pending'`,
-    [chargeId, userId]
-  );
-
-  if (result.affectedRows === 0) {
-    const [rows] = await pool.execute(
-      "SELECT status FROM charges WHERE id = ? AND user_id = ? LIMIT 1",
-      [chargeId, userId]
-    );
-
-    if (!rows.length) {
-      throw createError("Cobrança não encontrada.", 404);
-    }
-
-    throw createError("Somente cobranças pendentes podem ser marcadas como pagas.", 409);
-  }
-
-  return getChargeById(userId, chargeId);
+    return rows[0] || null;
 }

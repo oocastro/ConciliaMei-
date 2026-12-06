@@ -1,98 +1,74 @@
-import { randomUUID } from "node:crypto";
+
 import pool from "../config/database.js";
 
-export const CURRENT_LEGAL_DOCUMENTS = [
-    {
-        type: "privacy_notice",
-        version: "2.0",
-        title: "Aviso de Privacidade",
-    },
-    {
-        type: "terms_of_use",
-        version: "1.0",
-        title: "Termos de Uso",
-    },
-];
+const CURRENT_DOCUMENTS = {
+    privacy: "2.0",
+    terms: "1.0",
+};
 
-export async function getLegalStatus(userId, executor = pool) {
-    const [rows] = await executor.execute(
-        `SELECT document_type, document_version, accepted_at
+export async function getLegalStatus(userId) {
+    const { rows } = await pool.query(
+        `SELECT document_type, document_version
          FROM user_legal_acceptances
-         WHERE user_id = ?`,
+         WHERE user_id = $1`,
         [userId]
     );
 
-    const accepted = CURRENT_LEGAL_DOCUMENTS.map((document) => {
-        const record = rows.find(
-            (row) =>
-                row.document_type === document.type &&
-                row.document_version === document.version
-        );
+    const privacyAccepted = rows.some(
+        (item) =>
+            item.document_type === "privacy" &&
+            item.document_version === CURRENT_DOCUMENTS.privacy
+    );
 
-        return {
-            ...document,
-            accepted: Boolean(record),
-            acceptedAt: record?.accepted_at ?? null,
-        };
-    });
-
-    const pending = accepted.filter((document) => !document.accepted);
+    const termsAccepted = rows.some(
+        (item) =>
+            item.document_type === "terms" &&
+            item.document_version === CURRENT_DOCUMENTS.terms
+    );
 
     return {
-        allAccepted: pending.length === 0,
-        required: CURRENT_LEGAL_DOCUMENTS,
-        accepted,
-        pending,
+        allAccepted: privacyAccepted && termsAccepted,
+        privacyAccepted,
+        termsAccepted,
+        documents: {
+            privacy: {
+                version: CURRENT_DOCUMENTS.privacy,
+                accepted: privacyAccepted,
+            },
+            terms: {
+                version: CURRENT_DOCUMENTS.terms,
+                accepted: termsAccepted,
+            },
+        },
     };
 }
 
 export async function acceptCurrentLegalDocuments(userId) {
-    const connection = await pool.getConnection();
+    const client = await pool.connect();
 
     try {
-        await connection.beginTransaction();
+        await client.query("BEGIN");
 
-        for (const document of CURRENT_LEGAL_DOCUMENTS) {
-            await connection.execute(
+        for (const [documentType, documentVersion] of Object.entries(
+            CURRENT_DOCUMENTS
+        )) {
+            await client.query(
                 `INSERT INTO user_legal_acceptances
-                    (id, user_id, document_type, document_version)
-                 VALUES (?, ?, ?, ?)
-                 ON DUPLICATE KEY UPDATE
-                    accepted_at = accepted_at`,
-                [
-                    randomUUID(),
-                    userId,
-                    document.type,
-                    document.version,
-                ]
+                    (user_id, document_type, document_version, accepted_at)
+                 VALUES ($1, $2, $3, NOW())
+                 ON CONFLICT (user_id, document_type, document_version)
+                 DO NOTHING`,
+                [userId, documentType, documentVersion]
             );
         }
 
-        const status = await getLegalStatus(userId, connection);
+        await client.query("COMMIT");
 
-        await connection.commit();
-
-        return status;
+        return await getLegalStatus(userId);
     } catch (error) {
-        await connection.rollback();
+        await client.query("ROLLBACK");
         throw error;
     } finally {
-        connection.release();
-    }
-}
-
-export async function saveRegistrationAcceptances(userId, executor) {
-    for (const document of CURRENT_LEGAL_DOCUMENTS) {
-        await executor.execute(
-            `INSERT INTO user_legal_acceptances
-                (id, user_id, document_type, document_version)
-             VALUES (?, ?, ?, ?)`,
-            [
-                randomUUID(),
-                userId,
-                document.type,
-                document.version,
-            ]
-        );
+        client.release();
     }
 }

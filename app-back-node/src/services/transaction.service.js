@@ -15,23 +15,9 @@ export async function createTransaction(userId, data) {
         throw error;
     }
 
-    // Valida o valor
-    if (!Number.isFinite(Number(data.amount)) || Number(data.amount) <= 0) {
-        const error = new Error("Invalid transaction amount.");
-        error.statusCode = 400;
-        throw error;
-    }
-
-    // Valida o tipo
-    if (!["income", "expense"].includes(data.type)) {
-        const error = new Error("Invalid transaction type.");
-        error.statusCode = 400;
-        throw error;
-    }
-
     const id = randomUUID();
 
-    await pool.execute(
+    await pool.query(
         `INSERT INTO transactions (
             id,
             user_id,
@@ -44,7 +30,10 @@ export async function createTransaction(userId, data) {
             counterparty_tax_id,
             reference_code,
             transaction_date
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ) VALUES (
+            $1, $2, $3, $4, $5, $6,
+            $7, $8, $9, $10, $11
+        )`,
         [
             id,
             userId,
@@ -68,35 +57,43 @@ export async function createTransaction(userId, data) {
 }
 
 export async function listTransactions(userId, filters) {
-    const conditions = ["t.user_id = ?"];
+    const conditions = ["t.user_id = $1"];
     const params = [userId];
 
+    if (filters.search) {
+        params.push(`%${filters.search}%`);
+        conditions.push(
+            `(t.description ILIKE $${params.length}
+          OR t.counterparty_name ILIKE $${params.length})`
+        );
+    }
+
     if (filters.bankAccountId) {
-        conditions.push("t.bank_account_id = ?");
         params.push(filters.bankAccountId);
+        conditions.push(`t.bank_account_id = $${params.length}`);
     }
 
     if (filters.type) {
-        conditions.push("t.type = ?");
         params.push(filters.type);
+        conditions.push(`t.type = $${params.length}`);
     }
 
     if (filters.startDate) {
-        conditions.push("t.transaction_date >= ?");
         params.push(filters.startDate);
+        conditions.push(`t.transaction_date >= $${params.length}`);
     }
 
     if (filters.endDate) {
-        conditions.push(
-            "t.transaction_date < DATE_ADD(?, INTERVAL 1 DAY)"
-        );
         params.push(filters.endDate);
+        conditions.push(
+            `t.transaction_date < ($${params.length}::date + INTERVAL '1 day')`
+        );
     }
 
     const whereClause = conditions.join(" AND ");
 
     // Total de registros com os filtros aplicados
-    const [countRows] = await pool.execute(
+    const { rows: countRows } = await pool.query(
         `SELECT COUNT(*) AS total
          FROM transactions t
          WHERE ${whereClause}`,
@@ -105,35 +102,98 @@ export async function listTransactions(userId, filters) {
 
     const total = Number(countRows[0].total);
 
-    const offset = (filters.page - 1) * filters.limit;
+    const page = Number.isInteger(filters.page) && filters.page > 0
+        ? filters.page
+        : 1;
+
+    const limit = Number.isInteger(filters.limit) && filters.limit > 0
+        ? filters.limit
+        : 20;
+
+    const offset = (page - 1) * limit;
 
     // Busca os registros da página atual
-    const [rows] = await pool.execute(
+    const { rows } = await pool.query(
         `SELECT
             t.id,
-            t.bank_account_id AS bankAccountId,
+            t.external_id AS "externalId",
+            t.bank_account_id AS "bankAccountId",
             t.amount,
             t.type,
             t.description,
-            t.counterparty_name AS counterpartyName,
-            t.counterparty_tax_id AS counterpartyTaxId,
-            t.reference_code AS referenceCode,
-            t.transaction_date AS transactionDate,
-            t.created_at AS createdAt
-         FROM transactions t
-         WHERE ${whereClause}
-         ORDER BY t.transaction_date DESC
-         LIMIT ? OFFSET ?`,
-        [...params, filters.limit, offset]
+            t.counterparty_name AS "counterpartyName",
+            t.counterparty_tax_id AS "counterpartyTaxId",
+            t.reference_code AS "referenceCode",
+            t.transaction_date AS "transactionDate",
+            t.created_at AS "createdAt",
+            t.category_id AS "categoryId",
+            c.name AS "categoryName"
+        FROM transactions t
+        LEFT JOIN categories c
+            ON c.id = t.category_id
+            AND c.user_id = t.user_id
+        WHERE ${whereClause}
+        ORDER BY t.transaction_date DESC
+        LIMIT $${params.length + 1}
+        OFFSET $${params.length + 2}`,
+        [...params, limit, offset],
     );
 
     return {
         items: rows,
         pagination: {
-            page: filters.page,
-            limit: filters.limit,
+            page,
+            limit,
             total,
-            totalPages: Math.ceil(total / filters.limit),
+            totalPages: Math.ceil(total / limit),
         },
     };
+}
+
+export async function updateTransactionCategory(userId, transactionId, categoryId) {
+    // Verifica se a transação pertence ao usuário
+    const { rows: transactionRows } = await pool.query(
+        `SELECT id, type
+         FROM transactions
+         WHERE id = $1 AND user_id = $2`,
+        [transactionId, userId]
+    );
+
+    if (transactionRows.length === 0) {
+        const error = new Error("Transaction not found.");
+        error.statusCode = 404;
+        throw error;
+    }
+
+    const transaction = transactionRows[0];
+
+    // Verifica se a categoria pertence ao usuário e tem o mesmo tipo
+    if (categoryId !== null) {
+        const { rows: categoryRows } = await pool.query(
+            `SELECT id
+             FROM categories
+             WHERE id = $1
+               AND user_id = $2
+               AND type = $3`,
+            [categoryId, userId, transaction.type]
+        );
+
+        if (categoryRows.length === 0) {
+            const error = new Error(
+                "Category not found or does not match transaction type."
+            );
+            error.statusCode = 400;
+            throw error;
+        }
+    }
+
+    const { rows } = await pool.query(
+        `UPDATE transactions
+         SET category_id = $1
+         WHERE id = $2 AND user_id = $3
+         RETURNING id, category_id AS "categoryId"`,
+        [categoryId, transactionId, userId]
+    );
+
+    return rows[0];
 }

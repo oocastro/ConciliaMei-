@@ -28,7 +28,7 @@ export async function generateChatbotResponse(messages) {
         config: {
             systemInstruction: systemMessage?.content || "",
             temperature: 0.5,
-            maxOutputTokens: 500,
+            maxOutputTokens: 1200,
         },
     });
 

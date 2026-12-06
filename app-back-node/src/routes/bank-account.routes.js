@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { authenticateToken } from "../middlewares/auth.middleware.js";
-import { requireLegalAcceptance } from "../middlewares/legal-acceptance.middleware.js";
+
 import {
     create,
     list,
@@ -8,7 +8,7 @@ import {
 
 const router = Router();
 
-router.use(authenticateToken, requireLegalAcceptance);
+router.use(authenticateToken);
 
 router.post("/", create);
 router.get("/", list);

@@ -1,76 +1,62 @@
-import { z } from "zod";
-
-const passwordSchema = z.string()
-    .min(8, "A senha deve ter pelo menos 8 caracteres.")
-    .refine(
-        value => Buffer.byteLength(value, "utf8") <= 72,
-        "A senha não pode ultrapassar 72 bytes."
-    );
-
-const emailSchema = z.string()
-    .trim()
-    .email("E-mail inválido.")
-    .max(255)
-    .transform(value => value.toLowerCase());
+import { z } from 'zod';
 
 export const registerSchema = z.object({
-    name: z.string().trim().min(2, "Nome muito curto.").max(255),
-    email: emailSchema,
-    password: passwordSchema,
-    acceptPrivacy: z.boolean().refine(
-        value => value === true,
-        "É necessário confirmar a leitura do Aviso de Privacidade."
-    ),
-    acceptTerms: z.boolean().refine(
-        value => value === true,
-        "É necessário aceitar os Termos de Uso."
-    ),
-});
+    name: z
+        .string()
+        .trim()
+        .min(2, "Name must have at least 2 characters.")
+        .max(120, "Name is too long."),
 
-export const loginSchema = z.object({
-    email: emailSchema,
-    password: z.string().min(1, "Informe sua senha.")
+    email: z
+        .string()
+        .trim()
+        .email("Invalid email address.")
+        .max(255)
+        .transform((value) => value.toLowerCase()),
+
+    password: z
+        .string()
+        .min(8, "Password must have at least 8 characters.")
         .refine(
-            value => Buffer.byteLength(value, "utf8") <= 72,
-            "Senha inválida."
+            (value) => Buffer.byteLength(value, "utf8") <= 72,
+            "Password exceeds the 72-byte limit."
         ),
 });
 
-export const changePasswordSchema = z.object({
-    currentPassword: z.string().min(1, "Informe sua senha atual."),
-    newPassword: passwordSchema,
+export const loginSchema = z.object({
+    email: z.string().trim().email().max(255)
+        .transform((value) => value.toLowerCase()),
+
+    password: z.string().min(1).refine(
+        (value) => Buffer.byteLength(value, "utf8") <= 72,
+        "Password exceeds the 72-byte limit."
+    ),
 });
 
-export const forgotPasswordSchema = z.object({
-    email: emailSchema,
+export const passwordResetRequestSchema = z.object({
+    email: z.string()
+        .trim()
+        .email("Invalid email address.")
+        .max(255)
+        .transform((value) => value.toLowerCase()),
 });
 
-export const resetPasswordSchema = z.object({
-    token: z.string().min(1, "Token de recuperação obrigatório."),
-    password: passwordSchema,
+export const passwordResetSchema = z.object({
+    token: z.string().length(64),
+    password: z.string()
+        .min(8, "Password must have at least 8 characters.")
+        .refine(
+            (value) => Buffer.byteLength(value, "utf8") <= 72,
+            "Password exceeds the 72-byte limit."
+        ),
 });
+
 
 export const deleteAccountSchema = z.object({
-    currentPassword: z.string().min(1, "Informe sua senha atual."),
-});
-
-export const refreshTokenSchema = z.object({
-    refreshToken: z.string().min(1, "Refresh token obrigatório."),
-});
-
-
-export const googleLoginSchema = z.object({
-    credential: z.string().min(20).max(10000),
-});
-
-export const googleRegisterSchema = z.object({
-    credential: z.string().min(20).max(10000),
-    acceptPrivacy: z.boolean().refine(
-        value => value === true,
-        "É necessário aceitar o Aviso de Privacidade."
-    ),
-    acceptTerms: z.boolean().refine(
-        value => value === true,
-        "É necessário aceitar os Termos de Uso."
-    ),
+    currentPassword: z.string()
+        .min(1, "Current password is required.")
+        .refine(
+            (value) => Buffer.byteLength(value, "utf8") <= 72,
+            "Password exceeds the 72-byte limit."
+        ),
 });

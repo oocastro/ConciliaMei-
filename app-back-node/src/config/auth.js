@@ -1,32 +1,23 @@
-const jwtSecret = process.env.JWT_SECRET?.trim();
+const authConfig = {
+    jwtSecret: process.env.JWT_SECRET,
+    accessTokenExpiresIn: 
+        process.env.JWT_ACCESS_EXPIRES_IN || "15m",
+    refreshTokenExpiresDays:
+        Number(process.env.JWT_REFRESH_EXPIRES_DAYS || 7),
+    bcryptRounds:
+        Number(process.env.BCRYPT_ROUNDS || 12),
+};
 
-if (!jwtSecret || jwtSecret === "gere_uma_chave_secreta_forte") {
-    throw new Error(
-        "JWT_SECRET não configurado. Defina uma chave secreta forte no arquivo .env."
-    );
-}
-
-const bcryptRounds = Number(process.env.BCRYPT_ROUNDS ?? 12);
-const refreshTokenExpiresDays = Number(
-    process.env.REFRESH_TOKEN_EXPIRES_DAYS ?? 7
-);
-
-if (!Number.isInteger(bcryptRounds) || bcryptRounds < 10 || bcryptRounds > 14) {
-    throw new Error("BCRYPT_ROUNDS deve ser um número inteiro entre 10 e 14.");
+if (!authConfig.jwtSecret || authConfig.jwtSecret.length < 64) {
+    throw new Error("JWT_SECRET is missing or too short.");
 }
 
 if (
-    !Number.isInteger(refreshTokenExpiresDays) ||
-    refreshTokenExpiresDays < 1
+    !Number.isInteger(authConfig.bcryptRounds) ||
+    authConfig.bcryptRounds < 10 ||
+    authConfig.bcryptRounds > 15
 ) {
-    throw new Error("REFRESH_TOKEN_EXPIRES_DAYS deve ser um inteiro positivo.");
+    throw new Error("BCRYPT_ROUNDS must be between 10 and 15.");
 }
-
-const authConfig = Object.freeze({
-    jwtSecret,
-    accessTokenExpiresIn: process.env.JWT_EXPIRES_IN || "1d",
-    refreshTokenExpiresDays,
-    bcryptRounds,
-});
 
 export default authConfig;
